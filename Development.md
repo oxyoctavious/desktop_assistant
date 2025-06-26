@@ -1,5 +1,5 @@
 ## **To-Do (Future Ideas)**
-Add GUI with Tkinter or PyQt
+Add  with Tkinter or PyQt
 
 Add custom skills (calendar, notes, weather)
 
