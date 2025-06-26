@@ -89,7 +89,7 @@ if __name__ == '__main__':
             continue
 
         # Wake word
-        if "hey luna" in query:
+        if "hey vedant" in query:
             say("Yes, I’m listening.")
             luna_active = True
             continue
