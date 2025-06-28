@@ -37,8 +37,11 @@ plaintext
 Copy
 Edit
 User speaks → Luna transcribes query → Checks for PIN match
+
   └─✔ If correct → Sets is_authenticated = True
+
   └─✘ If incorrect or unauthenticated → Blocks critical commands
+
 🔒 Protected Commands (Blocked Unless Authenticated):
 Shutdown system
 
