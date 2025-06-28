@@ -9,6 +9,15 @@ from gtts import gTTS
 
 # Api key
 import os
+
+from tornado.web import authenticated
+
+# Now we are creating voice access control for luna
+
+#Setup the voice pin
+voice_pin= os.getenv("VOICE_PIN")
+
+
 load_dotenv()
 openai.api_key = os.getenv("OPENAI_API_KEY")
 
@@ -76,6 +85,25 @@ def takeCommand():
 
 
 
+# adding the Authentication Flow
+
+def authenticate_luna(query):
+    global is_authenticated
+    if voice_pin in query:
+        say("Access granted.")
+        is_authenticated = True
+    elif "reset acess" in query:
+        say("Access revoked.")
+        is_authenticated = False
+    elif "what is my access" in query:
+        if is_authenticated:
+            say("You are currently authenticated.")
+        else:
+            say("You are not authenticated.")
+
+
+
+
 if __name__ == '__main__':
     print('Welcome to Luna A.I')
     say("Luna AI Assistant activated")
@@ -101,6 +129,19 @@ if __name__ == '__main__':
 
         # Only respond if activated
         if luna_active:
+            # Handle Authentication first
+            if "authenticate" in query or voice_pin in query.lower() or "reset access" in query or "what is my access"in query:
+                authenticate_luna(query)
+                continue
+
+        # block sensitive commands if not authenticated
+            if not authenticated and  any(word in query.lower() for word in ["delete", "shutdown", "lock", "control"]):
+                say("Access denied. Please authenticate first.")
+                continue
+
+
+
+
             if "reset chat" in query:
                 chatStr = ""
                 say("Chat history cleared.")
@@ -111,3 +152,7 @@ if __name__ == '__main__':
                 say(f"The time is {time_now}")
             else:
                 chat(query)
+
+
+
+

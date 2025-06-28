@@ -1,0 +1,6 @@
+# Ignore the .env file from being pushed to git
+.env
+
+# Ignore Python cache
+__pycache__/
+*.pyc
