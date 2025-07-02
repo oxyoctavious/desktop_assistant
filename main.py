@@ -10,6 +10,7 @@ from gtts import gTTS
 # Api key
 import os
 
+from pyexpat.errors import messages
 from tornado.web import authenticated
 
 # Now we are creating voice access control for luna
@@ -25,7 +26,7 @@ voice_pin= os.getenv("VOICE_PIN")
 
 
 
-
+is_authenticated = False
 
 chatStr = ""
 luna_active = True  # Track whether Luna is active
@@ -34,8 +35,12 @@ def chat(query):
     global chatStr
     print(chatStr)
     chatStr += f"User: {query}\n Luna: "
-    response = openai.Completion.create(
-        model="text-davinci-003",
+    response = openai.ChatCompletion.create(
+        model="gpt-3.5-turbo",
+        messages=[
+            {"role": "system", "content": "You are a helpful assistant named Luna."},
+            {"role": "user", "content": query}
+        ],
         prompt=chatStr,
         temperature=0.7,
         max_tokens=256,
@@ -43,26 +48,31 @@ def chat(query):
         frequency_penalty=0,
         presence_penalty=0
     )
-    response_text = response["choices"][0]["text"]
+    response_text = response["choices"][0]["message"]["content"]
     save_prompt_to_openai2(response_text)
     say(response_text)
-    chatStr += f"{response_text}\n"
+    chatStr += f"User:{query}\nLuna: {response_text}\n"
     return response_text
 
 def ai(prompt):
     text = f"OpenAI response for Prompt: {prompt}\n*************************\n\n"
 
-    response = openai.Completion.create(
-        model="text-davinci-003",
-        prompt=prompt,
+    response = openai.ChatCompletion.create(
+        model="gpt-3.5-turbo",
+        messages=[
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": prompt}
+        ],
         temperature=0.7,
         max_tokens=256,
         top_p=1,
         frequency_penalty=0,
         presence_penalty=0
     )
-    text += response["choices"][0]["text"]
-    save_prompt_to_openai2(text)
+    response_text = response["choices"][0]["message"]["content"]
+    save_prompt_to_openai2(response_text)
+    say(response_text)
+    return  response_text
 
 def save_prompt_to_openai2(prompt_text):
     with open("openai_log.txt", "a") as f:
