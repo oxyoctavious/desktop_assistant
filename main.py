@@ -14,12 +14,17 @@ from tornado.web import authenticated
 
 # Now we are creating voice access control for luna
 
-#Setup the voice pin
-voice_pin= os.getenv("VOICE_PIN")
+
 
 
 load_dotenv()
 openai.api_key = os.getenv("OPENAI_API_KEY")
+
+#Setup the voice pin
+voice_pin= os.getenv("VOICE_PIN")
+
+
+
 
 
 chatStr = ""
@@ -117,7 +122,7 @@ if __name__ == '__main__':
             continue
 
         # Wake word
-        if "hey vedant" in query:
+        if "hey luna" in query:
             say("Yes, I’m listening.")
             luna_active = True
             continue
@@ -153,6 +158,9 @@ if __name__ == '__main__':
             else:
                 chat(query)
 
+if voice_pin is None:
+    say("Voice PIN is not set. Please check your .env file.")
+    exit(1)  # Exit safely instead of crashing
 
 
 
