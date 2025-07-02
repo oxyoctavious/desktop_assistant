@@ -6,6 +6,9 @@ import playsound
 import pyttsx3
 import speech_recognition as sr
 from gtts import gTTS
+import subprocess
+import ctypes
+import pyautogui
 
 # Api key
 import os
@@ -167,6 +170,45 @@ if __name__ == '__main__':
                 say(f"The time is {time_now}")
             else:
                 chat(query)
+
+
+def perform_system_command(command):
+    if not is_authenticated:
+        say("Access denied. please authenticate first.")
+        return
+    command = command.lower()
+
+    if "shutdown" in command:
+        say("Shutting down the system.")
+        os.system("shutdown /s /t 5")
+
+    elif "restart" in command:
+        say("Restarting the system")
+        os.system("shutdown /r /t 5")
+
+    elif "lock" in command:
+        say("Locking the screen")
+        ctypes.windll.user32.LockWorkStation()
+
+    elif "open Notepad" in command:
+        say("Opening Notepad.")
+        subprocess.Popen(["notepad.exe"])
+
+    elif "open vs code" in command:
+        say("Opening Visual Studio Code")
+        subprocess.Popen(["code"])
+
+    elif "increase volume" in command:
+        for _ in range(5):pyautogui.press("volumeup")
+        say("Increasing Volume")
+
+    elif "decrease volume" in command:
+        for _ in range(5): pyautogui.press("volumedown")
+        say("Decreasing Volume")
+
+    else:
+        say("Sorry, I don't recognize this system command")
+
 
 if voice_pin is None:
     say("Voice PIN is not set. Please check your .env file.")
