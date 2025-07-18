@@ -119,6 +119,42 @@ def authenticate_luna(query):
         else:
             say("You are not authenticated.")
 
+def perform_system_command(command):
+    if not is_authenticated:
+        say("Access denied. please authenticate first.")
+        return
+    command = command.lower()
+
+    if "shutdown" in command:
+        say("Shutting down the system.")
+        os.system("shutdown /s /t 5")
+
+    elif "restart" in command:
+        say("Restarting the system")
+        os.system("shutdown /r /t 5")
+
+    elif "lock" in command:
+        say("Locking the screen")
+        ctypes.windll.user32.LockWorkStation()
+
+    elif "open Notepad" in command:
+        say("Opening Notepad.")
+        subprocess.Popen(["notepad.exe"])
+
+    elif "open vs code" in command:
+        say("Opening Visual Studio Code")
+        subprocess.Popen(["code"])
+
+    elif "increase volume" in command:
+        for _ in range(5):pyautogui.press("volumeup")
+        say("Increasing Volume")
+
+    elif "decrease volume" in command:
+        for _ in range(5): pyautogui.press("volumedown")
+        say("Decreasing Volume")
+
+    else:
+        say("Sorry, I don't recognize this system command")
 
 
 
@@ -133,6 +169,8 @@ if __name__ == '__main__':
 
         if not query:
             continue
+
+
 
         # Wake word
         if "hey luna" in query:
@@ -171,43 +209,14 @@ if __name__ == '__main__':
             else:
                 chat(query)
 
+                if any(word in query.lower() for word in [
+                    "shutdown", "restart", "lock", "open notepad",
+                    "open vs code", "increase volume", "decrease volume"
+                ]):
+                    perform_system_command(query)
+                    continue
 
-def perform_system_command(command):
-    if not is_authenticated:
-        say("Access denied. please authenticate first.")
-        return
-    command = command.lower()
 
-    if "shutdown" in command:
-        say("Shutting down the system.")
-        os.system("shutdown /s /t 5")
-
-    elif "restart" in command:
-        say("Restarting the system")
-        os.system("shutdown /r /t 5")
-
-    elif "lock" in command:
-        say("Locking the screen")
-        ctypes.windll.user32.LockWorkStation()
-
-    elif "open Notepad" in command:
-        say("Opening Notepad.")
-        subprocess.Popen(["notepad.exe"])
-
-    elif "open vs code" in command:
-        say("Opening Visual Studio Code")
-        subprocess.Popen(["code"])
-
-    elif "increase volume" in command:
-        for _ in range(5):pyautogui.press("volumeup")
-        say("Increasing Volume")
-
-    elif "decrease volume" in command:
-        for _ in range(5): pyautogui.press("volumedown")
-        say("Decreasing Volume")
-
-    else:
-        say("Sorry, I don't recognize this system command")
 
 
 if voice_pin is None:
