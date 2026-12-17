@@ -8,7 +8,7 @@ const captionEl = document.querySelector('#caption');
 const errorEl = document.querySelector('#error');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 1.5, 5.8);
+camera.position.set(0, 1.55, 5.0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -31,14 +31,29 @@ function makeFallback() {
   const dark = new THREE.MeshStandardMaterial({ color: 0x111d26, metalness: 0.8, roughness: 0.34 });
   const glow = new THREE.MeshStandardMaterial({ color: 0x61eaff, emissive: 0x13bce0, emissiveIntensity: 3.1, metalness: 0.25, roughness: 0.2 });
   const add = (geo, mat, pos, scale) => { const m = new THREE.Mesh(geo, mat); m.position.set(...pos); m.scale.set(...scale); group.add(m); return m; };
-  add(new THREE.SphereGeometry(0.79, 48, 32), titanium, [0, 1.45, 0], [0.84, 1, 0.68]);
-  add(new THREE.BoxGeometry(1.22, 0.23, 0.2), dark, [0, 1.79, 0.57], [1, 1, 0.35]);
-  for (const x of [-0.31, 0.31]) add(new THREE.SphereGeometry(0.105, 24, 16), glow, [x, 1.78, 0.66], [1.35, 0.72, 0.35]);
-  add(new THREE.BoxGeometry(0.28, 0.3, 0.16), dark, [0, 1.43, 0.59], [1, 1, 0.5]);
-  const mouth = add(new THREE.BoxGeometry(0.52, 0.055, 0.09), glow, [0, 1.13, 0.62], [1, 1, 1]);
-  add(new THREE.CylinderGeometry(0.42, 0.52, 0.32, 8), dark, [0, 0.75, 0], [1, 1, 0.8]);
-  add(new THREE.CylinderGeometry(0.66, 0.45, 0.7, 8), titanium, [0, 0.25, 0], [1, 1, 0.62]);
-  for (const x of [-0.68, 0.68]) add(new THREE.SphereGeometry(0.16, 20, 16), dark, [x, 1.45, 0], [0.8, 1.35, 0.75]);
+  const trim = new THREE.MeshStandardMaterial({ color: 0x273c48, metalness: 0.92, roughness: 0.22 });
+  const red = new THREE.MeshStandardMaterial({ color: 0x671e31, emissive: 0x9b1738, emissiveIntensity: 1.1, metalness: 0.72, roughness: 0.27 });
+  add(new THREE.SphereGeometry(0.79, 48, 32), titanium, [0, 1.65, 0], [0.84, 1, 0.68]);
+  add(new THREE.SphereGeometry(0.68, 48, 32), dark, [0, 1.69, 0.47], [0.86, 0.78, 0.32]);
+  add(new THREE.BoxGeometry(1.22, 0.23, 0.2), trim, [0, 1.92, 0.57], [1, 1, 0.35]);
+  for (const x of [-0.31, 0.31]) add(new THREE.SphereGeometry(0.105, 24, 16), glow, [x, 1.91, 0.66], [1.35, 0.72, 0.35]);
+  for (const x of [-0.54, 0.54]) add(new THREE.BoxGeometry(0.14, 0.48, 0.12), trim, [x, 1.62, 0.62], [1, 1, 1]);
+  add(new THREE.ConeGeometry(0.11, 0.28, 8), red, [0, 2.38, 0.02], [1, 1.4, 1]);
+  add(new THREE.BoxGeometry(0.28, 0.3, 0.16), dark, [0, 1.55, 0.59], [1, 1, 0.5]);
+  const mouth = add(new THREE.BoxGeometry(0.52, 0.055, 0.09), glow, [0, 1.25, 0.62], [1, 1, 1]);
+  add(new THREE.CylinderGeometry(0.42, 0.52, 0.32, 8), dark, [0, 0.88, 0], [1, 1, 0.8]);
+  add(new THREE.TorusGeometry(0.45, 0.035, 8, 48), glow, [0, 0.75, 0], [1, 0.38, 0.72]);
+  add(new THREE.CylinderGeometry(0.66, 0.45, 0.7, 8), titanium, [0, 0.38, 0], [1.25, 1.05, 0.75]);
+  add(new THREE.CylinderGeometry(0.35, 0.58, 0.68, 6), dark, [0, -0.2, 0], [1.1, 1, 0.7]);
+  add(new THREE.TorusGeometry(0.58, 0.055, 8, 48), trim, [0, 0.2, 0], [1, 0.35, 0.72]);
+  for (const x of [-0.68, 0.68]) {
+    add(new THREE.SphereGeometry(0.16, 20, 16), dark, [x, 1.65, 0], [0.8, 1.35, 0.75]);
+    add(new THREE.TorusGeometry(0.18, 0.035, 8, 32), glow, [x * 1.04, 1.65, 0], [0.8, 1.2, 0.75]);
+    const shoulder = add(new THREE.IcosahedronGeometry(0.42, 1), titanium, [x * 1.42, 0.58, 0], [1.15, 0.85, 0.72]);
+    shoulder.rotation.z = x < 0 ? 0.25 : -0.25;
+    add(new THREE.BoxGeometry(0.24, 0.68, 0.38), trim, [x * 1.72, -0.03, 0], [1, 1, 1]);
+  }
+  for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.16, 0.09, 0.08), i === 2 ? glow : red, [-0.34 + i * 0.17, 0.47, 0.39], [1, 1, 1]);
   group.userData.mouth = mouth;
   return group;
 }
@@ -47,16 +62,43 @@ async function loadAvatar(url) {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
   const gltf = await loader.loadAsync(url);
-  avatar = gltf.userData.vrm;
-  VRMUtils.removeUnnecessaryVertices(gltf.scene);
-  VRMUtils.removeUnnecessaryJoints(gltf.scene);
-  avatar.scene.position.y = -0.25;
-  scene.add(avatar.scene);
-  mixer = new THREE.AnimationMixer(avatar.scene);
+  const vrm = gltf.userData.vrm;
+  if (vrm) {
+    avatar = vrm;
+    VRMUtils.removeUnnecessaryVertices(gltf.scene);
+    VRMUtils.removeUnnecessaryJoints(gltf.scene);
+    avatar.scene.position.y = -0.25;
+    scene.add(avatar.scene);
+    mixer = new THREE.AnimationMixer(avatar.scene);
+  } else {
+    // Generic GLB fallback: center and fit static or animated glTF models.
+    const model = gltf.scene;
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const height = Math.max(size.y, 0.001);
+    model.scale.setScalar(3.5 / height);
+    model.position.set(-center.x * model.scale.x, -bounds.min.y * model.scale.y - 0.25, -center.z * model.scale.z);
+    scene.add(model);
+    avatar = { scene: model, update() {} };
+    if (gltf.animations.length) {
+      mixer = new THREE.AnimationMixer(model);
+      gltf.animations.forEach((clip) => mixer.clipAction(clip).play());
+    }
+    // Remove the procedural placeholder once the supplied asset is ready.
+    const standIn = scene.children.find((child) => child.userData.mouth);
+    if (standIn) scene.remove(standIn);
+    errorEl.textContent = '';
+  }
 }
 
 scene.add(makeFallback());
-const modelUrl = new URLSearchParams(location.search).get('model');
+const haloMat = new THREE.MeshBasicMaterial({ color: 0x20cbed, transparent: true, opacity: 0.2, side: THREE.DoubleSide });
+const halo = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.012, 8, 120), haloMat);
+halo.position.set(0, 1.15, -0.75); scene.add(halo);
+const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.34, 0.008, 8, 120), new THREE.MeshBasicMaterial({ color: 0x467fbb, transparent: true, opacity: 0.35 }));
+innerHalo.position.set(0, 1.15, -0.8); scene.add(innerHalo);
+const modelUrl = new URLSearchParams(location.search).get('model') || '/models/optimus_prime.glb';
 if (modelUrl) loadAvatar(modelUrl).catch((err) => { errorEl.textContent = `Could not load VRM: ${err.message}`; });
 
 function setState(next, text) {
@@ -86,6 +128,9 @@ function frame(now) {
   const fallback = scene.children.find((o) => o.userData.mouth);
   const target = avatar?.scene ?? fallback;
   if (target) { target.rotation.y = Math.sin(t * (mode === 'thinking' ? 1.1 : 0.38)) * pulse * 4; target.position.y = -0.25 + Math.sin(t * 1.3) * pulse; }
+  halo.rotation.z = t * 0.12;
+  innerHalo.rotation.z = -t * 0.18;
+  haloMat.opacity = mode === 'listening' ? 0.42 + Math.sin(t * 4) * 0.12 : 0.18 + Math.sin(t * 1.2) * 0.035;
   if (fallback) fallback.userData.mouth.scale.y = mode === 'speaking' ? 1 + Math.abs(Math.sin(t * 12)) * 4 : 1;
   if (avatar) { avatar.update(delta); mixer?.update(delta); }
   renderer.render(scene, camera);

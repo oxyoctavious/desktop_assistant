@@ -7,20 +7,22 @@
     <style>
       :root { color-scheme: dark; font-family: Inter, "Segoe UI", sans-serif; }
       * { box-sizing: border-box; }
-      body { margin: 0; min-height: 100vh; overflow: hidden; color: #e7f5ff; background: radial-gradient(ellipse at 50% 44%, #102a3b 0%, #07111c 48%, #03070d 100%); }
+      body { margin: 0; min-height: 100vh; overflow: hidden; color: #e7f5ff; background: radial-gradient(ellipse at 50% 44%, #12384b 0%, #071522 42%, #02050b 100%); }
       #stage { position: fixed; inset: 0; }
       canvas { display: block; }
-      .hud { position: fixed; z-index: 2; left: 24px; right: 24px; top: 20px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; text-transform: uppercase; letter-spacing: .18em; font-size: 11px; color: #92b7ca; }
+      .hud { position: fixed; z-index: 2; left: 34px; right: 34px; top: 26px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; text-transform: uppercase; letter-spacing: .2em; font-size: 12px; color: #92b7ca; }
       .brand { color: #d8f5ff; font-weight: 700; }
-      .state { color: #69e7ff; }
-      .caption { position: fixed; z-index: 2; left: 10%; right: 10%; bottom: 7vh; text-align: center; color: #c5e5f1; font-size: clamp(14px, 2vw, 19px); text-shadow: 0 0 20px #1b9bb8; }
-      .hint { position: fixed; z-index: 2; bottom: 20px; right: 24px; color: #557688; font-size: 11px; letter-spacing: .08em; }
+      .state { color: #69e7ff; padding: 9px 15px; border: 1px solid #3ccde64a; background: #07202dbb; box-shadow: 0 0 28px #05b9db26, inset 0 0 20px #22badd12; }
+      .caption { position: fixed; z-index: 2; left: 10%; right: 10%; bottom: 8vh; text-align: center; color: #d5f4ff; font-size: clamp(16px, 2.2vw, 22px); text-shadow: 0 0 22px #1b9bb8; }
+      .hint { position: fixed; z-index: 2; bottom: 26px; right: 34px; color: #628da0; font-size: 11px; letter-spacing: .16em; }
+      .readout { position: fixed; z-index: 2; left: 34px; bottom: 25px; color: #4f8297; font: 10px/1.8 Consolas, monospace; letter-spacing: .09em; }
       #error { position: fixed; inset: auto 20px 20px; z-index: 5; color: #ffbf8d; text-align: center; }
     </style>
   </head>
   <body>
     <div id="stage"></div>
     <header class="hud"><span class="brand">LUNA // Synthetic Interface</span><span class="state" id="state">IDLE</span></header>
+    <div class="readout">NEURAL LINK&nbsp; 99.8%<br>CORE TEMP&nbsp;&nbsp; 32.4°C<br>SECURE CHANNEL&nbsp; ACTIVE</div>
     <div class="caption" id="caption">Systems nominal. Ready for input.</div>
     <div class="hint">ORIGINAL ROBOTIC AVATAR · VRM READY</div>
     <div id="error" role="status"></div>
