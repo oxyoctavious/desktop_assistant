@@ -1,90 +1,74 @@
+# Luna AI — Technical & Development Guide
 
-## **To-Do (Future Ideas)**
-Add  with Tkinter or PyQt
+This document describes Luna's internal architecture, request routing pipeline, SQLite schema, security guarantees, token-saving strategies, and Git workflow.
 
+---
 
+## 1. Request Execution Pipeline
 
-Add custom skills (calendar, notes, weather)
+Every text or voice query passes through `LunaAssistant.handle_input()` in [main.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/main.py) in strict priority order so deterministic work finishes before any LLM call:
 
-Continuous listening with hotword detection (e.g., porcupine or snowboy)
+```text
+User Query
+  ├── Exit check ("quit", "exit", "luna quit")
+  ├── Wake-word check (if --voice mode: "hey luna")
+  ├── 1. AuthManager.handle_query()      [0 tokens]
+  ├── 2. SystemController.execute()      [0 tokens, auth-gated for shutdown/restart/lock]
+  ├── 3. LocalRouter.route()             [0 tokens: time, date, math, greetings, help, usage, reset]
+  ├── 4. ToolRegistry.try_direct()       [0 tokens: tasks, notes, direct web search]
+  └── 5. LunaBrain.ask()                 [SQLite cache -> Ollama -> HF -> Gemini -> Offline fallback]
+           └── Optional Tool Call -> ToolRegistry.execute_tool_call()
+```
 
-Deploy to Raspberry Pi for offline smart assistant
+---
 
+## 2. Module Responsibilities
 
-### New updates 
-* Added new features regarding **system controls** mainly added controls regarding authentication or **Authentication Module**
+| Module | Responsibility |
+| :--- | :--- |
+| [luna/config.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/config.py) | `LunaConfig.from_env()` loads `.env` safely with defaults (`max_tokens=180`, `history_turns=6`, `auth_timeout_seconds=300`). |
+| [luna/auth.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/auth.py) | `AuthManager` verifies PINs with `hmac.compare_digest`, tracks session expiry, and enforces a 60s lockout after 3 failed attempts. |
+| [luna/system_ops.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/system_ops.py) | `SystemController` runs case-insensitive app/URL/volume actions and blocks destructive actions unless `AuthManager.is_authenticated` is `True`. Uses injectable hooks for safe unit testing. |
+| [luna/router.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/router.py) | `LocalRouter` handles deterministic intents, `safe_calculate()` (AST-parsed arithmetic without `eval()`), and `suggest_command()` via `difflib`. |
+| [luna/memory.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/memory.py) | `MemoryStore` persists bounded turns, normalized query response cache, and token usage metrics in SQLite. |
+| [luna/brain.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/brain.py) | `LunaBrain` resolves the active backend (`auto` -> Ollama -> Hugging Face -> Gemini -> offline fallback) using an OpenAI-compatible client interface and compact system prompt. |
+| [luna/tools.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/tools.py) | `ToolRegistry` provides tasks/notes CRUD, path-traversal-safe `read_safe_file()`, DuckDuckGo JSON `web_lookup`, and on-demand tool schema filtering (`select_schemas`). |
+| [luna/voice.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/voice.py) | `VoiceIO` runs a single background `pyttsx3` worker thread and wraps `speech_recognition` cleanly without crashing on missing audio devices. |
+| [Gui.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/Gui.py) | `AnimatedFace` canvas (`idle`, `listening`, `thinking`, `speaking`) + `LunaGUI` with live output subtitle under the face and `Face Only <-> Text Mode` toggle. |
 
+---
 
-🔐 Access Control Module
-📌 Purpose:
-Adds an authentication layer using a voice-based PIN, protecting critical system actions such as shutdown, file deletion, or system control.
+## 3. SQLite Database Schema (`data/luna.db`)
 
-✅ How It Works:
-The voice PIN is stored securely in the .env file as VOICE_PIN.
+Managed automatically by `MemoryStore` and `ToolRegistry`:
 
-Luna listens for phrases like:
+- `messages (id, role, content, created_at)`: Pruned automatically to `2 * history_turns` most recent messages.
+- `response_cache (query_hash, normalized_query, response_text, created_at)`: SHA-256 keyed cache for repeated queries.
+- `usage_stats (id, provider, model, prompt_tokens, completion_tokens, cached_hit, created_at)`: Cumulative token and cache-hit audit log.
+- `tasks (id, title, done, created_at)`: Persistent to-do list.
+- `notes (title, content, updated_at)`: Persistent key-value notes.
 
-"authenticate [pin]"
+---
 
-"reset access"
+## 4. Security & Safety Controls
 
-"what is my access"
+- **Secrets:** `.env` is ignored in `.gitignore`; PINs and API tokens are never hardcoded.
+- **PIN Protection:** Constant-time comparison (`hmac.compare_digest`), automatic session expiry (`AUTH_TIMEOUT_SECONDS`), and attempt lockout (`MAX_AUTH_ATTEMPTS`).
+- **Path Traversal Guard:** `ToolRegistry.read_safe_file()` resolves paths and enforces `candidate.relative_to(self.safe_files_dir)` before reading.
+- **Voice Deletion Disabled:** Destructive file deletion over voice is blocked in `SystemController`.
 
-If the correct PIN is detected in voice input, access is granted.
-## still work in progress till date
-🔄 Access Control Flow:
-plaintext
-Copy
-Edit
-User speaks → Luna transcribes query → Checks for PIN match
+---
 
-  └─✔ If correct → Sets is_authenticated = True
+## 5. Testing & Branch Workflow
 
-  └─✘ If incorrect or unauthenticated → Blocks critical commands
+All tests live in `tests/` and use mocked OS hooks, fake clocks, temp SQLite databases, and mocked LLM clients so the suite runs offline in seconds with **0 API token cost**:
 
-🔒 Protected Commands (Blocked Unless Authenticated):
-Shutdown system
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
 
-Delete files
-
-Lock workstation
-
-Control volume / Wi-Fi
-
-Any action tagged as “sensitive”
-
-🛠️ Environment Variable
-Add this to .env:
-
-env
-Copy
-Edit
-VOICE_PIN="*****"
-Use this in Python:
-
-python
-Copy
-Edit
-voice_pin = os.getenv("VOICE_PIN").lower()
-🧠 Commands Available:
-Command	Description
-authenticate [pin]	Grants access if correct
-reset access	Revokes access
-what is my access	Tells user current access status
-
-
-
-### Security Updates
-🔐 Security Notes:
-PIN is not hardcoded — pulled from .env
-
-.env is excluded from version control via .gitignore
-
-Optionally extend with:
-
-Expiry timeout
-
-Limited attempts
-
-Multi-user authentication profiles
-
+### Stability Gate Rules
+1. Develop and commit new features on `dev`.
+2. Run `pytest -v` and verify all tests pass with zero regressions.
+3. Merge `dev` into `main` using `git merge --no-ff dev` and push both branches to `origin`.
+4. Never rewrite or remove `v0.1-legacy` (`c77f02a`), which preserves the original prototype.
