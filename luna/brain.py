@@ -1,0 +1,193 @@
+"""Pluggable, token-efficient LLM client supporting Ollama, Gemini, and OpenAI."""
+
+from dataclasses import dataclass
+import json
+from typing import Any, Callable, Dict, List, Optional
+import urllib.request
+
+from luna.config import LunaConfig
+from luna.memory import MemoryStore
+
+
+COMPACT_SYSTEM_PROMPT = (
+    "You are Luna, a concise desktop AI assistant. "
+    "Answer clearly in 1-3 short sentences unless more detail is asked."
+)
+
+DEFAULT_MODELS = {
+    "ollama": "llama3.2:3b",
+    "gemini": "gemini-2.5-flash-lite",
+    "openai": "gpt-4o-mini",
+}
+
+GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+
+@dataclass(frozen=True)
+class BrainReply:
+    text: str
+    tokens_used: int = 0
+    cached: bool = False
+    provider: str = "none"
+    model: str = "none"
+    tool_calls: tuple = ()
+
+
+def is_ollama_running(base_url: str, timeout: float = 0.35) -> bool:
+    """Fast local check to see if Ollama is listening without spending tokens."""
+    tags_url = base_url.rstrip("/")
+    if tags_url.endswith("/v1"):
+        tags_url = tags_url[:-3]
+    tags_url = f"{tags_url}/api/tags"
+    try:
+        with urllib.request.urlopen(tags_url, timeout=timeout) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+class LunaBrain:
+    """Handles bounded-context AI calls with caching and multi-provider support."""
+
+    def __init__(
+        self,
+        config: LunaConfig,
+        memory: MemoryStore,
+        client_factory: Optional[Callable[[str, Optional[str], Optional[str]], Any]] = None,
+        ollama_probe: Callable[[str], bool] = is_ollama_running,
+    ) -> None:
+        self.config = config
+        self.memory = memory
+        self._client_factory = client_factory or self._default_client_factory
+        self._ollama_probe = ollama_probe
+
+    @staticmethod
+    def _default_client_factory(
+        api_key: str,
+        base_url: Optional[str] = None,
+        _extra: Optional[str] = None,
+    ) -> Any:
+        from openai import OpenAI
+
+        kwargs: Dict[str, Any] = {"api_key": api_key}
+        if base_url:
+            kwargs["base_url"] = base_url
+        return OpenAI(**kwargs)
+
+    def resolve_provider(self) -> tuple[str, str, Optional[str], Optional[str]]:
+        """Return (provider, model, api_key, base_url)."""
+        pref = self.config.llm_provider
+        if pref == "auto":
+            if self._ollama_probe(self.config.ollama_base_url):
+                pref = "ollama"
+            elif self.config.gemini_api_key:
+                pref = "gemini"
+            elif self.config.openai_api_key:
+                pref = "openai"
+            else:
+                return ("none", "none", None, None)
+
+        model = self.config.llm_model or DEFAULT_MODELS.get(pref, "gpt-4o-mini")
+        if pref == "ollama":
+            return ("ollama", model, "ollama", self.config.ollama_base_url)
+        if pref == "gemini":
+            if not self.config.gemini_api_key:
+                return ("none", "none", None, None)
+            return ("gemini", model, self.config.gemini_api_key, GEMINI_OPENAI_BASE_URL)
+        if pref == "openai":
+            if not self.config.openai_api_key:
+                return ("none", "none", None, None)
+            return ("openai", model, self.config.openai_api_key, None)
+        return ("none", "none", None, None)
+
+    def _build_messages(
+        self,
+        query: str,
+        system_prompt: Optional[str] = None,
+    ) -> List[Dict[str, str]]:
+        messages: List[Dict[str, str]] = [
+            {"role": "system", "content": system_prompt or COMPACT_SYSTEM_PROMPT}
+        ]
+        messages.extend(self.memory.get_recent_messages())
+        messages.append({"role": "user", "content": query})
+        return messages
+
+    def ask(
+        self,
+        query: str,
+        use_cache: bool = True,
+        tools: Optional[List[Dict[str, Any]]] = None,
+        system_prompt: Optional[str] = None,
+    ) -> BrainReply:
+        """Query cache first, then call the configured LLM with bounded history."""
+        if use_cache and not tools:
+            cached = self.memory.get_cached_response(query)
+            if cached is not None:
+                self.memory.record_usage("cache", "local", 0, 0, cached_hit=True)
+                self.memory.add_turn(query, cached)
+                return BrainReply(text=cached, tokens_used=0, cached=True, provider="cache", model="local")
+
+        provider, model, api_key, base_url = self.resolve_provider()
+        if provider == "none" or not api_key:
+            return BrainReply(
+                text=(
+                    "No AI backend is active. Start Ollama locally or set "
+                    "OPENAI_API_KEY / GEMINI_API_KEY in .env."
+                ),
+                provider="none",
+                model="none",
+            )
+
+        messages = self._build_messages(query, system_prompt=system_prompt)
+        try:
+            client = self._client_factory(api_key, base_url, provider)
+            params: Dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                "max_tokens": self.config.max_tokens,
+                "temperature": 0.4,
+            }
+            if tools:
+                params["tools"] = tools
+
+            response = client.chat.completions.create(**params)
+            choice = response.choices[0].message
+            text = (choice.content or "").strip()
+
+            usage = getattr(response, "usage", None)
+            prompt_t = int(getattr(usage, "prompt_tokens", 0) or 0)
+            comp_t = int(getattr(usage, "completion_tokens", 0) or 0)
+            total_t = prompt_t + comp_t
+
+            self.memory.record_usage(provider, model, prompt_t, comp_t, cached_hit=False)
+
+            parsed_tools = []
+            raw_calls = getattr(choice, "tool_calls", None) or []
+            for call in raw_calls:
+                fn = getattr(call, "function", None)
+                if fn:
+                    try:
+                        args = json.loads(fn.arguments or "{}")
+                    except json.JSONDecodeError:
+                        args = {}
+                    parsed_tools.append({"id": call.id, "name": fn.name, "arguments": args})
+
+            if text and not parsed_tools:
+                self.memory.add_turn(query, text)
+                if use_cache:
+                    self.memory.cache_response(query, text)
+
+            return BrainReply(
+                text=text or "Done.",
+                tokens_used=total_t,
+                cached=False,
+                provider=provider,
+                model=model,
+                tool_calls=tuple(parsed_tools),
+            )
+        except Exception as exc:
+            return BrainReply(
+                text=f"AI request failed ({provider}): {exc}",
+                provider=provider,
+                model=model,
+            )
