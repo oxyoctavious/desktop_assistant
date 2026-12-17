@@ -8,8 +8,8 @@ const captionEl = document.querySelector('#caption');
 const errorEl = document.querySelector('#error');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 2.2, 4.5);
-camera.lookAt(0, 2.2, 0);
+camera.position.set(0, 2.25, 3.7);
+camera.lookAt(0, 2.35, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -95,8 +95,8 @@ async function loadAvatar(url) {
     model.scale.setScalar(3.5 / height);
     model.position.set(-center.x * model.scale.x, -bounds.min.y * model.scale.y - 0.25, -center.z * model.scale.z);
     scene.add(model);
-    camera.position.set(0, 2.25, 4.35);
-    camera.lookAt(0, 2.3, 0);
+    camera.position.set(0, 2.35, 3.65);
+    camera.lookAt(0, 2.45, 0);
     avatar = { scene: model, update() {} };
     if (gltf.animations.length) {
       mixer = new THREE.AnimationMixer(model);
@@ -124,8 +124,8 @@ async function loadLocalModel(file) {
   model.scale.setScalar(3.5 / Math.max(size.y, 0.001));
   model.position.set(-center.x * model.scale.x, -bounds.min.y * model.scale.y - 0.25, -center.z * model.scale.z);
   scene.add(model);
-  camera.position.set(0, 2.25, 4.35);
-  camera.lookAt(0, 2.3, 0);
+  camera.position.set(0, 2.35, 3.65);
+  camera.lookAt(0, 2.45, 0);
   if (avatar?.scene && avatar.scene !== model) scene.remove(avatar.scene);
   avatar = vrm ?? { scene: model, update() {} };
   mixer = null;
