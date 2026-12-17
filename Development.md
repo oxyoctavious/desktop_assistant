@@ -14,9 +14,10 @@ User Query
   ├── Wake-word check (if --voice mode: "hey luna")
   ├── 1. AuthManager.handle_query()      [0 tokens]
   ├── 2. SystemController.execute()      [0 tokens, auth-gated for shutdown/restart/lock]
-  ├── 3. LocalRouter.route()             [0 tokens: time, date, math, greetings, help, usage, reset]
-  ├── 4. ToolRegistry.try_direct()       [0 tokens: tasks, notes, direct web search]
-  └── 5. LunaBrain.ask()                 [SQLite cache -> Ollama -> HF -> Gemini -> Offline fallback]
+  ├── 3. F.R.I.D.A.Y. Commands           [0 tokens: timers, telemetry, briefing, coding mode; bounded clipboard AI]
+  ├── 4. LocalRouter.route()             [0 tokens: time, date, math, greetings, help, usage, reset]
+  ├── 5. ToolRegistry.try_direct()       [0 tokens: tasks, notes, direct web search, read clipboard]
+  └── 6. LunaBrain.ask()                 [SQLite cache -> Ollama -> HF -> Gemini -> Offline fallback]
            └── Optional Tool Call -> ToolRegistry.execute_tool_call()
 ```
 
@@ -33,8 +34,10 @@ User Query
 | [luna/memory.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/memory.py) | `MemoryStore` persists bounded turns, normalized query response cache, and token usage metrics in SQLite. |
 | [luna/brain.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/brain.py) | `LunaBrain` resolves the active backend (`auto` -> Ollama -> Hugging Face -> Gemini -> offline fallback) using an OpenAI-compatible client interface and compact system prompt. |
 | [luna/tools.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/tools.py) | `ToolRegistry` provides tasks/notes CRUD, path-traversal-safe `read_safe_file()`, DuckDuckGo JSON `web_lookup`, and on-demand tool schema filtering (`select_schemas`). |
-| [luna/voice.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/voice.py) | `VoiceIO` runs a single background `pyttsx3` worker thread and wraps `speech_recognition` cleanly without crashing on missing audio devices. |
-| [Gui.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/Gui.py) | `AnimatedFace` canvas (`idle`, `listening`, `thinking`, `speaking`) + `LunaGUI` with live output subtitle under the face and `Face Only <-> Text Mode` toggle. |
+| [luna/telemetry.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/telemetry.py) | `SystemTelemetry` reads live CPU, RAM, disk, battery, network, and uptime via Windows `ctypes` and stdlib with zero external dependencies. |
+| [luna/timers.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/timers.py) | `TimerManager` schedules non-blocking daemon timers, Pomodoro sessions, and reminders with HUD/TTS alert callbacks. |
+| [luna/voice.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/luna/voice.py) | `VoiceIO` uses native Windows `SAPI.SpVoice` with `CoInitialize()` (plus `pyttsx3` fallback) and `speech_recognition` microphone capture. |
+| [Gui.py](file:///c:/Users/dell/Desktop/IMP/LUNA/desktop_assistant/Gui.py) | F.R.I.D.A.Y. HUD with rotating tactical arcs (`AnimatedFace`), live telemetry strip, quick chips, output subtitle beneath face, and `Face Only <-> Text Mode` toggle. |
 
 ---
 

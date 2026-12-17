@@ -1,4 +1,4 @@
-"""Entry point and core coordinator for Luna AI."""
+"""Entry point and core F.R.I.D.A.Y.-style coordinator for Luna AI."""
 
 import argparse
 from dataclasses import dataclass
@@ -11,6 +11,8 @@ from luna.config import LunaConfig
 from luna.memory import MemoryStore
 from luna.router import LocalRouter
 from luna.system_ops import SystemController
+from luna.telemetry import SystemTelemetry
+from luna.timers import TimerManager
 from luna.tools import ToolRegistry
 
 
@@ -23,7 +25,7 @@ class AssistantResponse:
 
 
 class LunaAssistant:
-    """Coordinates auth, zero-token local routing, tools, memory, and AI brain."""
+    """Coordinates auth, telemetry, timers, zero-token routing, tools, memory, and AI brain."""
 
     def __init__(
         self,
@@ -36,6 +38,8 @@ class LunaAssistant:
         router: Optional[LocalRouter] = None,
         brain: Optional[LunaBrain] = None,
         tools: Optional[ToolRegistry] = None,
+        telemetry: Optional[SystemTelemetry] = None,
+        timers: Optional[TimerManager] = None,
     ) -> None:
         self.config = config or LunaConfig.from_env()
         self.auth = auth or AuthManager(
@@ -60,6 +64,86 @@ class LunaAssistant:
             auth=self.auth,
             system=self.system,
         )
+        self.telemetry = telemetry or SystemTelemetry()
+        self.timers = timers or TimerManager()
+
+    def _handle_friday_commands(self, lower: str) -> Optional[AssistantResponse]:
+        # Timers & Pomodoro (0 tokens)
+        timer_reply = self.timers.handle_query(lower)
+        if timer_reply is not None:
+            return AssistantResponse(timer_reply)
+
+        # Live PC Telemetry (0 tokens)
+        if lower in (
+            "diagnostics",
+            "system status",
+            "pc status",
+            "status report",
+            "telemetry",
+            "hardware status",
+        ):
+            return AssistantResponse(self.telemetry.format_report(check_network=True))
+
+        if lower in ("cpu", "cpu usage"):
+            cpu = self.telemetry.get_cpu_percent()
+            return AssistantResponse(f"CPU load is {cpu}%." if cpu is not None else "CPU telemetry unavailable.")
+
+        if lower in ("ram", "memory", "ram usage"):
+            pct, used, total = self.telemetry.get_memory_info()
+            if pct is None:
+                return AssistantResponse("RAM telemetry unavailable.")
+            return AssistantResponse(f"RAM usage is {pct:.0f}% ({used}/{total} GB).")
+
+        if lower in ("battery", "power", "battery status"):
+            pct, charging = self.telemetry.get_battery_info()
+            if pct is None:
+                return AssistantResponse("No battery detected (desktop power).")
+            state = "charging" if charging else "on battery"
+            return AssistantResponse(f"Battery is at {pct}% ({state}).")
+
+        if lower in ("disk", "storage", "disk space"):
+            snap = self.telemetry.snapshot(check_network=False)
+            return AssistantResponse(f"Disk has {snap.disk_free_gb}/{snap.disk_total_gb} GB free.")
+
+        if lower in ("uptime", "system uptime"):
+            hrs = self.telemetry.get_uptime_hours()
+            return AssistantResponse(f"System uptime is {hrs} hours." if hrs is not None else "Uptime unavailable.")
+
+        # Morning / Tactical Briefing (0 tokens)
+        if lower in ("briefing", "morning briefing", "status briefing", "friday briefing"):
+            now = self._now()
+            diag = self.telemetry.format_report(check_network=False)
+            tasks = self.tools.list_tasks()
+            return AssistantResponse(
+                f"Briefing for {now.strftime('%A, %b %d at %H:%M')}. {diag} {tasks}"
+            )
+
+        # One-command Coding Mode routine (0 tokens)
+        if lower in ("coding mode", "start coding mode", "dev mode"):
+            self.system.execute("open vs code")
+            self.system.execute("open github")
+            timer_msg = self.timers.handle_query("pomodoro") or ""
+            tasks = self.tools.list_tasks()
+            return AssistantResponse(
+                f"Coding mode engaged: opened VS Code & GitHub. {timer_msg} {tasks}"
+            )
+
+        # Clipboard AI Copilot (summarizes/explains/fixes clipboard without typing)
+        if lower in ("summarize clipboard", "explain clipboard", "fix clipboard", "fix clipboard grammar"):
+            clip = self.tools.read_clipboard(max_chars=1200)
+            if clip in ("Clipboard is empty.",) or clip.startswith("Clipboard unavailable:"):
+                return AssistantResponse(clip)
+            action = (
+                "Fix grammar and spelling concisely"
+                if "fix" in lower
+                else ("Explain this code/text concisely" if "explain" in lower else "Summarize concisely in 2-3 bullets")
+            )
+            reply = self.brain.ask(f"{action}:\n{clip}", use_cache=False)
+            if reply.provider in ("none", "offline"):
+                return AssistantResponse(f"Offline clipboard preview: {clip[:240]}")
+            return AssistantResponse(text=reply.text, tokens_used=reply.tokens_used)
+
+        return None
 
     def handle_input(self, raw_query: str) -> AssistantResponse:
         query = raw_query.strip()
@@ -75,7 +159,7 @@ class LunaAssistant:
             self.active = True
             remainder = lower.replace("hey luna", "", 1).strip(" ,.!?")
             if not remainder:
-                return AssistantResponse("Yes, I'm listening.")
+                return AssistantResponse("Online and listening.")
             query = remainder
             lower = remainder
 
@@ -89,6 +173,10 @@ class LunaAssistant:
         sys_result = self.system.execute(query)
         if sys_result.handled:
             return AssistantResponse(sys_result.message)
+
+        friday_result = self._handle_friday_commands(lower)
+        if friday_result is not None:
+            return friday_result
 
         route = self.router.route(query)
         if route.handled:
@@ -121,7 +209,7 @@ class LunaAssistant:
                     use_cache=False,
                 )
                 total_tokens += synth.tokens_used
-                final_text = synth.text if synth.provider != "none" else tool_out.text
+                final_text = synth.text if synth.provider not in ("none", "offline") else tool_out.text
             else:
                 final_text = tool_out.text
             return AssistantResponse(text=final_text, tokens_used=total_tokens)
@@ -134,7 +222,8 @@ class LunaAssistant:
 
 
 def run_text_cli(assistant: LunaAssistant) -> None:
-    print("Luna AI (Text Mode). Type 'quit' to exit.")
+    print("Luna AI (F.R.I.D.A.Y. Text Mode). Type 'quit' to exit.")
+    assistant.timers.set_callback(lambda msg: print(f"\n[Luna Alert] {msg}\nYou: ", end="", flush=True))
     while True:
         try:
             user_input = input("You: ")
@@ -158,7 +247,8 @@ def run_voice_cli(assistant: LunaAssistant) -> None:
         print(f"Luna: {message}")
         voice.speak(message)
 
-    say("Luna AI Assistant activated.")
+    assistant.timers.set_callback(say)
+    say("Luna AI online. Systems nominal.")
     while True:
         print("Listening...")
         heard = voice.listen_once()

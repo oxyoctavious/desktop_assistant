@@ -10,8 +10,8 @@ from luna.memory import MemoryStore
 
 
 COMPACT_SYSTEM_PROMPT = (
-    "You are Luna, a concise desktop AI assistant. "
-    "Answer clearly in 1-3 short sentences unless more detail is asked."
+    "You are Luna, a sharp tactical desktop AI assistant inspired by F.R.I.D.A.Y. "
+    "Respond calmly, clearly, and concisely in 1-3 short sentences unless asked for detail."
 )
 
 DEFAULT_MODELS = {
