@@ -1,227 +1,146 @@
+"""Entry point and core coordinator for Luna AI."""
+
+import argparse
+from dataclasses import dataclass
 import datetime
-from dotenv import load_dotenv
-import webbrowser
-import openai
-import playsound
-import pyttsx3
-import speech_recognition as sr
-from gtts import gTTS
-import subprocess
-import ctypes
-import pyautogui
+from typing import Callable, Optional
 
-# Api key
-import os
-
-from pyexpat.errors import messages
-from tornado.web import authenticated
-
-# Now we are creating voice access control for luna
+from luna.auth import AuthManager
+from luna.config import LunaConfig
+from luna.system_ops import SystemController
 
 
+@dataclass(frozen=True)
+class AssistantResponse:
+    text: str
+    should_quit: bool = False
+    tokens_used: int = 0
+    cached: bool = False
 
 
-load_dotenv()
-openai.api_key = os.getenv("OPENAI_API_KEY")
+class LunaAssistant:
+    """Coordinates authentication, local system commands, and AI replies."""
 
-#Setup the voice pin
-voice_pin= os.getenv("VOICE_PIN")
+    def __init__(
+        self,
+        config: Optional[LunaConfig] = None,
+        auth: Optional[AuthManager] = None,
+        system: Optional[SystemController] = None,
+        require_wake_word: bool = False,
+        now_fn: Callable[[], datetime.datetime] = datetime.datetime.now,
+    ) -> None:
+        self.config = config or LunaConfig.from_env()
+        self.auth = auth or AuthManager(
+            pin=self.config.voice_pin,
+            timeout_seconds=self.config.auth_timeout_seconds,
+            max_attempts=self.config.max_auth_attempts,
+        )
+        self.system = system or SystemController(auth=self.auth)
+        self.require_wake_word = require_wake_word
+        self.active = not require_wake_word
+        self._now = now_fn
 
-
-
-is_authenticated = False
-
-chatStr = ""
-luna_active = True  # Track whether Luna is active
-
-def chat(query):
-    global chatStr
-    print(chatStr)
-    chatStr += f"User: {query}\n Luna: "
-    response = openai.ChatCompletion.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a helpful assistant named Luna."},
-            {"role": "user", "content": query}
-        ],
-        prompt=chatStr,
-        temperature=0.7,
-        max_tokens=256,
-        top_p=1,
-        frequency_penalty=0,
-        presence_penalty=0
-    )
-    response_text = response["choices"][0]["message"]["content"]
-    save_prompt_to_openai2(response_text)
-    say(response_text)
-    chatStr += f"User:{query}\nLuna: {response_text}\n"
-    return response_text
-
-def ai(prompt):
-    text = f"OpenAI response for Prompt: {prompt}\n*************************\n\n"
-
-    response = openai.ChatCompletion.create(
-        model="gpt-3.5-turbo",
-        messages=[
-            {"role": "system", "content": "You are a helpful assistant."},
-            {"role": "user", "content": prompt}
-        ],
-        temperature=0.7,
-        max_tokens=256,
-        top_p=1,
-        frequency_penalty=0,
-        presence_penalty=0
-    )
-    response_text = response["choices"][0]["message"]["content"]
-    save_prompt_to_openai2(response_text)
-    say(response_text)
-    return  response_text
-
-def save_prompt_to_openai2(prompt_text):
-    with open("openai_log.txt", "a") as f:
-
-        f.write(prompt_text + "\n")
-
-def say(text):
-    engine = pyttsx3.init()
-    voices = engine.getProperty('voices')
-    engine.setProperty('voice', voices[1].id)
-    engine.say(text)
-    engine.runAndWait()
-
-def takeCommand():
-    r = sr.Recognizer()
-    with sr.Microphone() as source:
-        print("Listening...")
-        audio = r.listen(source)
-        try:
-            query = r.recognize_google(audio, language="en-in")
-            print(f"You said: {query}")
-            return query.lower()
-        except:
-            return ""
-
-
-
-# adding the Authentication Flow
-
-def authenticate_luna(query):
-    global is_authenticated
-    if voice_pin in query:
-        say("Access granted.")
-        is_authenticated = True
-    elif "reset acess" in query:
-        say("Access revoked.")
-        is_authenticated = False
-    elif "what is my access" in query:
-        if is_authenticated:
-            say("You are currently authenticated.")
-        else:
-            say("You are not authenticated.")
-
-def perform_system_command(command):
-    if not is_authenticated:
-        say("Access denied. please authenticate first.")
-        return
-    command = command.lower()
-
-    if "shutdown" in command:
-        say("Shutting down the system.")
-        os.system("shutdown /s /t 5")
-
-    elif "restart" in command:
-        say("Restarting the system")
-        os.system("shutdown /r /t 5")
-
-    elif "lock" in command:
-        say("Locking the screen")
-        ctypes.windll.user32.LockWorkStation()
-
-    elif "open Notepad" in command:
-        say("Opening Notepad.")
-        subprocess.Popen(["notepad.exe"])
-
-    elif "open vs code" in command:
-        say("Opening Visual Studio Code")
-        subprocess.Popen(["code"])
-
-    elif "increase volume" in command:
-        for _ in range(5):pyautogui.press("volumeup")
-        say("Increasing Volume")
-
-    elif "decrease volume" in command:
-        for _ in range(5): pyautogui.press("volumedown")
-        say("Decreasing Volume")
-
-    else:
-        say("Sorry, I don't recognize this system command")
-
-
-
-if __name__ == '__main__':
-    print('Welcome to Luna A.I')
-    say("Luna AI Assistant activated")
-
-    luna_active = False
-
-    while True:
-        query = takeCommand()
-
+    def handle_input(self, raw_query: str) -> AssistantResponse:
+        query = raw_query.strip()
         if not query:
-            continue
+            return AssistantResponse("")
+
+        lower = query.lower()
+
+        if lower in ("luna quit", "quit", "exit"):
+            return AssistantResponse("Goodbye!", should_quit=True)
+
+        if "hey luna" in lower:
+            self.active = True
+            remainder = lower.replace("hey luna", "", 1).strip(" ,.!?")
+            if not remainder:
+                return AssistantResponse("Yes, I'm listening.")
+            query = remainder
+            lower = remainder
+
+        if self.require_wake_word and not self.active:
+            return AssistantResponse("")
+
+        auth_result = self.auth.handle_query(query)
+        if auth_result.handled:
+            return AssistantResponse(auth_result.message)
+
+        sys_result = self.system.execute(query)
+        if sys_result.handled:
+            return AssistantResponse(sys_result.message)
+
+        if "the time" in lower or lower in ("time", "what time is it"):
+            return AssistantResponse(f"The time is {self._now().strftime('%H:%M')}.")
+
+        if "the date" in lower or lower in ("date", "today's date", "what is the date"):
+            return AssistantResponse(f"Today is {self._now().strftime('%A, %B %d, %Y')}.")
+
+        return AssistantResponse(
+            "Local command handled no match; AI brain module will be enabled in Phase 2."
+        )
 
 
-
-        # Wake word
-        if "hey luna" in query:
-            say("Yes, I’m listening.")
-            luna_active = True
-            continue
-
-        # Exit
-        if "luna quit" in query:
-            say("Goodbye!")
+def run_text_cli(assistant: LunaAssistant) -> None:
+    print("Luna AI (Text Mode). Type 'quit' to exit.")
+    while True:
+        try:
+            user_input = input("You: ")
+        except (EOFError, KeyboardInterrupt):
+            print("\nLuna: Goodbye!")
             break
 
-        # Only respond if activated
-        if luna_active:
-            # Handle Authentication first
-            if "authenticate" in query or voice_pin in query.lower() or "reset access" in query or "what is my access"in query:
-                authenticate_luna(query)
+        reply = assistant.handle_input(user_input)
+        if reply.text:
+            print(f"Luna: {reply.text}")
+        if reply.should_quit:
+            break
+
+
+def run_voice_cli(assistant: LunaAssistant) -> None:
+    import pyttsx3
+    import speech_recognition as sr
+
+    engine = pyttsx3.init()
+    recognizer = sr.Recognizer()
+
+    def say(message: str) -> None:
+        print(f"Luna: {message}")
+        engine.say(message)
+        engine.runAndWait()
+
+    say("Luna AI Assistant activated.")
+    with sr.Microphone() as source:
+        while True:
+            print("Listening...")
+            audio = recognizer.listen(source)
+            try:
+                query = recognizer.recognize_google(audio, language="en-in")
+            except Exception:
                 continue
 
-        # block sensitive commands if not authenticated
-            if not authenticated and  any(word in query.lower() for word in ["delete", "shutdown", "lock", "control"]):
-                say("Access denied. Please authenticate first.")
-                continue
+            print(f"You: {query}")
+            reply = assistant.handle_input(query)
+            if reply.text:
+                say(reply.text)
+            if reply.should_quit:
+                break
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Luna AI Assistant")
+    parser.add_argument(
+        "--voice",
+        action="store_true",
+        help="Run with microphone voice input and TTS output.",
+    )
+    args = parser.parse_args()
+
+    assistant = LunaAssistant(require_wake_word=args.voice)
+    if args.voice:
+        run_voice_cli(assistant)
+    else:
+        run_text_cli(assistant)
 
 
-            if "reset chat" in query:
-                chatStr = ""
-                say("Chat history cleared.")
-            elif "open youtube" in query:
-                webbrowser.open("https://www.youtube.com")
-            elif "the time" in query:
-                time_now = datetime.datetime.now().strftime("%H:%M")
-                say(f"The time is {time_now}")
-            else:
-                chat(query)
-
-                if any(word in query.lower() for word in [
-                    "shutdown", "restart", "lock", "open notepad",
-                    "open vs code", "increase volume", "decrease volume"
-                ]):
-                    perform_system_command(query)
-                    continue
-
-
-
-
-if voice_pin is None:
-    say("Voice PIN is not set. Please check your .env file.")
-    exit(1)  # Exit safely instead of crashing
-
-
-
+if __name__ == "__main__":
+    main()
