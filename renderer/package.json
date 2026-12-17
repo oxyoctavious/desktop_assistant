@@ -1,0 +1,12 @@
+{
+  "name": "luna-avatar-renderer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "dev": "vite --host 127.0.0.1" },
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.4.2",
+    "three": "^0.180.0"
+  },
+  "devDependencies": { "vite": "^6.4.1" }
+}
