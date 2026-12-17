@@ -88,7 +88,7 @@ class LocalRouter:
             return RouteResult(
                 True,
                 "identity",
-                "I'm Luna, your local-first desktop AI assistant.",
+                "I'm Luna, your F.R.I.D.A.Y.-inspired local desktop AI assistant.",
             )
 
         if "tell me a joke" in lower or lower == "joke":
@@ -106,9 +106,9 @@ class LocalRouter:
                 True,
                 "help",
                 (
-                    "I can check time/date, do math, manage tasks and notes, open apps/websites, "
-                    "control volume, search the web, and chat via local Ollama or Hugging Face "
-                    "with zero OpenAI dependency. Say 'usage' for stats or 'reset chat' to clear."
+                    "I can run live PC diagnostics, morning briefings, coding mode, timers/pomodoro, "
+                    "clipboard AI, tasks/notes, math, app/web control, and open AI chat (Ollama/HF) "
+                    "without OpenAI. Say 'usage' for token stats or 'reset chat' to clear."
                 ),
             )
 

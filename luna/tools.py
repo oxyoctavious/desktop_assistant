@@ -52,6 +52,7 @@ class ToolRegistry:
         auth: AuthManager,
         system: SystemController,
         web_fetcher: Callable[[str], str] = default_web_fetch,
+        clipboard_reader: Optional[Callable[[], str]] = None,
     ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +61,14 @@ class ToolRegistry:
         self.auth = auth
         self.system = system
         self._web_fetch = web_fetcher
+        self._clipboard_reader = clipboard_reader or self._default_clipboard_reader
         self._init_db()
+
+    @staticmethod
+    def _default_clipboard_reader() -> str:
+        import pyperclip
+
+        return str(pyperclip.paste() or "")
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.db_path)
@@ -165,11 +173,26 @@ class ToolRegistry:
             return text[:max_chars] + "... [truncated]"
         return text or "(empty file)"
 
+    def read_clipboard(self, max_chars: int = 1200) -> str:
+        try:
+            text = self._clipboard_reader().strip()
+        except Exception as exc:
+            return f"Clipboard unavailable: {exc}"
+        if not text:
+            return "Clipboard is empty."
+        if len(text) > max_chars:
+            return text[:max_chars] + "... [truncated]"
+        return text
+
     # --- Zero-token Direct Matching ---
 
     def try_direct(self, query: str) -> ToolResult:
         text = query.strip()
         lower = text.lower()
+
+        if lower in ("read clipboard", "show clipboard", "clipboard", "what is in my clipboard"):
+            clip = self.read_clipboard(max_chars=500)
+            return ToolResult(True, f"Clipboard: {clip}" if not clip.startswith("Clipboard") else clip)
 
         if lower in ("list tasks", "show tasks", "my tasks", "todos", "to-do list"):
             return ToolResult(True, self.list_tasks())

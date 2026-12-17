@@ -1,4 +1,4 @@
-"""Futuristic Tkinter GUI for Luna AI with an animated face, output subtitle, and Face/Text toggle."""
+"""F.R.I.D.A.Y.-inspired Tkinter HUD for Luna AI with animated face, telemetry, and Face/Text toggle."""
 
 import math
 import threading
@@ -10,20 +10,22 @@ from luna.voice import VoiceIO
 from main import AssistantResponse, LunaAssistant
 
 
-BG_DARK = "#0B1020"
-BG_CARD = "#131B2E"
-BG_INPUT = "#1B2540"
+BG_DARK = "#070B16"
+BG_CARD = "#10182C"
+BG_INPUT = "#18233E"
 FG_TEXT = "#F1F5F9"
 FG_MUTED = "#94A3B8"
 ACCENT_CYAN = "#38BDF8"
+ACCENT_TEAL = "#22D3EE"
 ACCENT_GREEN = "#34D399"
 ACCENT_VIOLET = "#A78BFA"
+ACCENT_AMBER = "#FBBF24"
 
 
 class AnimatedFace(tk.Canvas):
-    """Lightweight animated AI face canvas with idle, listening, thinking, and speaking states."""
+    """F.R.I.D.A.Y.-style animated HUD face with rotating tactical arcs and reactive expressions."""
 
-    def __init__(self, parent: tk.Widget, width: int = 260, height: int = 210) -> None:
+    def __init__(self, parent: tk.Widget, width: int = 270, height: int = 215) -> None:
         super().__init__(
             parent,
             width=width,
@@ -35,6 +37,7 @@ class AnimatedFace(tk.Canvas):
         self.h = height
         self.state = "idle"
         self._phase = 0.0
+        self._arc_deg = 0.0
         self._blink_timer = 0
         self._running = True
         self._after_id: Optional[str] = None
@@ -51,7 +54,7 @@ class AnimatedFace(tk.Canvas):
                 pass
 
     def set_state(self, state: str) -> None:
-        if state in ("idle", "listening", "thinking", "speaking"):
+        if state in ("idle", "listening", "thinking", "speaking", "alert"):
             self.state = state
 
     def _schedule_tick(self) -> None:
@@ -62,6 +65,8 @@ class AnimatedFace(tk.Canvas):
         if not self._running:
             return
         self._phase += 0.22
+        spin = 5.5 if self.state in ("thinking", "listening") else (3.5 if self.state == "speaking" else 1.4)
+        self._arc_deg = (self._arc_deg + spin) % 360.0
         self._blink_timer = (self._blink_timer + 1) % 75
         self._draw_frame()
         self._schedule_tick()
@@ -71,6 +76,8 @@ class AnimatedFace(tk.Canvas):
             return ACCENT_GREEN
         if self.state == "thinking":
             return ACCENT_VIOLET
+        if self.state == "alert":
+            return ACCENT_AMBER
         return ACCENT_CYAN
 
     def _draw_frame(self) -> None:
@@ -78,20 +85,38 @@ class AnimatedFace(tk.Canvas):
         cx, cy = self.w / 2, self.h / 2
         color = self._state_color()
 
-        # Subtle breathing halo
-        pulse = math.sin(self._phase) * (5 if self.state == "listening" else 2.5)
-        r_outer = 84 + pulse
-        self.create_oval(
-            cx - r_outer,
-            cy - r_outer,
-            cx + r_outer,
-            cy + r_outer,
-            outline=color,
-            width=2,
-        )
+        # Rotating Stark-style segmented tactical HUD arcs
+        r_hud = 94 + math.sin(self._phase) * (4 if self.state == "listening" else 1.8)
+        for offset in (0, 120, 240):
+            self.create_arc(
+                cx - r_hud,
+                cy - r_hud,
+                cx + r_hud,
+                cy + r_hud,
+                start=self._arc_deg + offset,
+                extent=72,
+                style=tk.ARC,
+                outline=color,
+                width=2,
+            )
 
-        # Face visor circle
-        r_face = 72
+        # Counter-rotating inner tactical ring
+        r_inner_ring = 81
+        for offset in (45, 225):
+            self.create_arc(
+                cx - r_inner_ring,
+                cy - r_inner_ring,
+                cx + r_inner_ring,
+                cy + r_inner_ring,
+                start=-self._arc_deg * 1.3 + offset,
+                extent=95,
+                style=tk.ARC,
+                outline="#1E3A5F",
+                width=2,
+            )
+
+        # Face visor plate
+        r_face = 70
         self.create_oval(
             cx - r_face,
             cy - r_face,
@@ -102,9 +127,9 @@ class AnimatedFace(tk.Canvas):
             width=2,
         )
 
-        # Eyes
-        eye_y = cy - 14
-        eye_dx = 25
+        # Expressive eyes
+        eye_y = cy - 13
+        eye_dx = 24
         pupil_shift = math.sin(self._phase * 1.4) * 5 if self.state == "thinking" else 0.0
         blinking = self.state == "idle" and self._blink_timer >= 71
 
@@ -131,12 +156,12 @@ class AnimatedFace(tk.Canvas):
                     outline="",
                 )
 
-        # Mouth / voice wave beneath eyes
-        mouth_y = cy + 25
-        if self.state == "speaking":
+        # Reactive mouth / HUD wave beneath eyes
+        mouth_y = cy + 24
+        if self.state in ("speaking", "alert"):
             for idx in range(-3, 4):
                 bx = cx + idx * 8
-                bar_h = 4 + abs(math.sin(self._phase * 2.4 + idx * 0.8)) * 13
+                bar_h = 4 + abs(math.sin(self._phase * 2.5 + idx * 0.8)) * 13
                 self.create_line(
                     bx,
                     mouth_y - bar_h,
@@ -169,7 +194,6 @@ class AnimatedFace(tk.Canvas):
                 width=2,
             )
         else:
-            # Gentle calm smile arc
             self.create_arc(
                 cx - 18,
                 mouth_y - 10,
@@ -184,7 +208,7 @@ class AnimatedFace(tk.Canvas):
 
 
 class LunaGUI:
-    """Thread-safe desktop UI with animated Luna face, output lines, and Face/Text toggle."""
+    """Thread-safe F.R.I.D.A.Y.-style HUD with animated face, live telemetry, and Face/Text toggle."""
 
     def __init__(
         self,
@@ -192,31 +216,38 @@ class LunaGUI:
         assistant: Optional[LunaAssistant] = None,
         voice: Optional[VoiceIO] = None,
         face_only: bool = False,
+        enable_telemetry_poll: bool = True,
     ) -> None:
         self.root = root
         self.assistant = assistant or LunaAssistant(require_wake_word=False)
         self.voice = voice or VoiceIO()
         self.face_only = face_only
+        self._enable_telemetry_poll = enable_telemetry_poll
+        self._telemetry_after_id: Optional[str] = None
 
-        self.root.title("Luna AI")
+        self.root.title("LUNA // Tactical AI Interface")
         self.root.configure(bg=BG_DARK)
-        self.root.geometry("680x620")
+        self.root.geometry("700x660")
 
         self.tts_var = tk.BooleanVar(value=True)
-        self.output_var = tk.StringVar(value="Ready. Ask me anything or click Speak.")
+        self.output_var = tk.StringVar(value="Systems nominal. Ready for input.")
         self.state_label_var = tk.StringVar(value="IDLE")
+        self.telemetry_var = tk.StringVar(value="CPU -- | RAM --")
         self.status_var = tk.StringVar(value="")
 
-        # Top header bar with mode toggle
+        # Wire background timer alerts to HUD safely
+        self.assistant.timers.set_callback(self._on_timer_alert_thread)
+
+        # Top HUD header
         header = tk.Frame(root, bg=BG_DARK)
         header.pack(padx=14, pady=(10, 0), fill=tk.X)
 
         tk.Label(
             header,
-            text="LUNA AI",
+            text="LUNA // F.R.I.D.A.Y.",
             fg=FG_TEXT,
             bg=BG_DARK,
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 12, "bold"),
         ).pack(side=tk.LEFT)
 
         tk.Label(
@@ -227,7 +258,15 @@ class LunaGUI:
             font=("Segoe UI", 8, "bold"),
             padx=8,
             pady=2,
-        ).pack(side=tk.LEFT, padx=10)
+        ).pack(side=tk.LEFT, padx=8)
+
+        tk.Label(
+            header,
+            textvariable=self.telemetry_var,
+            fg=ACCENT_TEAL,
+            bg=BG_DARK,
+            font=("Consolas", 9),
+        ).pack(side=tk.LEFT, padx=4)
 
         self.toggle_mode_btn = tk.Button(
             header,
@@ -258,8 +297,8 @@ class LunaGUI:
         )
         self.tts_check.pack(side=tk.RIGHT, padx=(0, 8))
 
-        # Animated Face centered at top
-        self.face = AnimatedFace(root, width=260, height=205)
+        # Animated F.R.I.D.A.Y. Face
+        self.face = AnimatedFace(root, width=270, height=215)
         self.face.pack(pady=(6, 4))
 
         # Output lines directly beneath the face
@@ -272,21 +311,21 @@ class LunaGUI:
             fg=FG_TEXT,
             bg=BG_CARD,
             font=("Segoe UI", 11),
-            wraplength=600,
+            wraplength=620,
             justify=tk.CENTER,
         )
         self.output_label.pack(fill=tk.X)
 
-        # Face-only quick speak bar
+        # Face-only Speak control
         face_controls = tk.Frame(root, bg=BG_DARK)
         face_controls.pack(pady=(0, 6))
 
         self.mic_button = tk.Button(
             face_controls,
-            text="Speak",
+            text="Speak (Ctrl+Space)",
             command=self.handle_voice_input,
             bg=ACCENT_CYAN,
-            fg="#08101E",
+            fg="#070B16",
             relief=tk.FLAT,
             font=("Segoe UI", 10, "bold"),
             padx=16,
@@ -295,8 +334,32 @@ class LunaGUI:
         )
         self.mic_button.pack()
 
-        # Collapsible Text Mode section (chat transcript + text input)
+        # Collapsible Text Mode section (quick chips + transcript + text input)
         self.text_frame = tk.Frame(root, bg=BG_DARK)
+
+        chips_row = tk.Frame(self.text_frame, bg=BG_DARK)
+        chips_row.pack(padx=14, pady=(0, 6), fill=tk.X)
+        for label, cmd in (
+            ("Briefing", "briefing"),
+            ("Diagnostics", "diagnostics"),
+            ("Tasks", "list tasks"),
+            ("Clipboard", "summarize clipboard"),
+            ("Timer 5m", "set timer for 5 minutes"),
+            ("Clear", "reset chat"),
+        ):
+            tk.Button(
+                chips_row,
+                text=label,
+                command=lambda c=cmd: self.submit_query(c),
+                bg=BG_CARD,
+                fg=ACCENT_CYAN,
+                activebackground=BG_INPUT,
+                relief=tk.FLAT,
+                font=("Segoe UI", 8, "bold"),
+                padx=8,
+                pady=3,
+                cursor="hand2",
+            ).pack(side=tk.LEFT, padx=(0, 6))
 
         self.text_area = scrolledtext.ScrolledText(
             self.text_frame,
@@ -307,9 +370,9 @@ class LunaGUI:
             fg=FG_TEXT,
             insertbackground=FG_TEXT,
             relief=tk.FLAT,
-            height=10,
+            height=9,
         )
-        self.text_area.pack(padx=14, pady=(2, 8), fill=tk.BOTH, expand=True)
+        self.text_area.pack(padx=14, pady=(0, 8), fill=tk.BOTH, expand=True)
 
         input_row = tk.Frame(self.text_frame, bg=BG_DARK)
         input_row.pack(padx=14, pady=(0, 6), fill=tk.X)
@@ -330,7 +393,7 @@ class LunaGUI:
             text="Send",
             command=self.handle_text_submit,
             bg=ACCENT_CYAN,
-            fg="#08101E",
+            fg="#070B16",
             relief=tk.FLAT,
             font=("Segoe UI", 10, "bold"),
             padx=14,
@@ -350,9 +413,53 @@ class LunaGUI:
         )
         self.status_label.pack(side=tk.BOTTOM, padx=14, pady=(0, 8), fill=tk.X)
 
+        self.root.bind("<Control-space>", self._on_hotkey)
+        self.root.bind("<Destroy>", self._on_root_destroy, add="+")
+
         self._apply_mode()
         self._refresh_status()
-        self.append_chat("Luna", "Ready. Type a message or click Speak.")
+        self._refresh_telemetry()
+        self.append_chat("Luna", "Systems nominal. Type a command, pick a chip, or click Speak.")
+
+    def _on_root_destroy(self, event: tk.Event) -> None:
+        if event.widget is self.root and self._telemetry_after_id is not None:
+            try:
+                self.root.after_cancel(self._telemetry_after_id)
+            except tk.TclError:
+                pass
+
+    def _on_hotkey(self, _event: tk.Event) -> None:
+        if self.face_only:
+            self.handle_voice_input()
+        else:
+            self.entry.focus_set()
+
+    def _on_timer_alert_thread(self, message: str) -> None:
+        try:
+            self.root.after(0, lambda: self._show_alert(message))
+        except tk.TclError:
+            pass
+
+    def _show_alert(self, message: str) -> None:
+        self.output_var.set(message)
+        self.append_chat("Luna", message)
+        self._set_face_state("alert")
+        if self.tts_var.get():
+            self.voice.speak(
+                message,
+                on_done=lambda: self.root.after(0, lambda: self._set_face_state("idle")),
+            )
+        else:
+            self.root.after(1800, lambda: self._set_face_state("idle"))
+
+    def _refresh_telemetry(self) -> None:
+        snap = self.assistant.telemetry.snapshot(check_network=False)
+        cpu = f"{snap.cpu_percent:.0f}%" if snap.cpu_percent is not None else "--"
+        ram = f"{snap.ram_percent:.0f}%" if snap.ram_percent is not None else "--"
+        bat = f" | BAT {snap.battery_percent}%" if snap.battery_percent is not None else ""
+        self.telemetry_var.set(f"CPU {cpu} | RAM {ram}{bat}")
+        if self._enable_telemetry_poll:
+            self._telemetry_after_id = self.root.after(3500, self._refresh_telemetry)
 
     def _set_face_state(self, state: str) -> None:
         self.face.set_state(state)
@@ -362,11 +469,11 @@ class LunaGUI:
         if self.face_only:
             self.text_frame.pack_forget()
             self.toggle_mode_btn.config(text="Switch to Text Mode")
-            self.root.geometry("560x410")
+            self.root.geometry("580x425")
         else:
             self.text_frame.pack(fill=tk.BOTH, expand=True)
             self.toggle_mode_btn.config(text="Switch to Face Only")
-            self.root.geometry("680x620")
+            self.root.geometry("700x660")
 
     def toggle_mode(self) -> None:
         """Toggle between Face-Only interface and Text Mode."""
@@ -412,7 +519,7 @@ class LunaGUI:
         return reply
 
     def submit_query(self, query: str) -> AssistantResponse:
-        """Process a query synchronously (used directly by tests and deterministic calls)."""
+        """Process a query synchronously (used by tests and quick-action chips)."""
         clean = query.strip()
         if not clean:
             return AssistantResponse("")
