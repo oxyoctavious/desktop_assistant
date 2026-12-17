@@ -111,13 +111,18 @@ class LunaBrain:
         self,
         query: str,
         system_prompt: Optional[str] = None,
-    ) -> List[Dict[str, str]]:
-        messages: List[Dict[str, str]] = [
-            {"role": "system", "content": system_prompt or COMPACT_SYSTEM_PROMPT}
-        ]
+    ) -> tuple[List[Dict[str, str]], bool]:
+        base_prompt = system_prompt or COMPACT_SYSTEM_PROMPT
+        recalled = self.memory.recall_facts(query, limit=3)
+        if recalled:
+            sys_content = f"{base_prompt} Known user facts: {'; '.join(recalled)}."
+        else:
+            sys_content = base_prompt
+
+        messages: List[Dict[str, str]] = [{"role": "system", "content": sys_content}]
         messages.extend(self.memory.get_recent_messages())
         messages.append({"role": "user", "content": query})
-        return messages
+        return messages, bool(recalled)
 
     def ask(
         self,
@@ -127,7 +132,8 @@ class LunaBrain:
         system_prompt: Optional[str] = None,
     ) -> BrainReply:
         """Query cache first, then call the configured LLM with bounded history."""
-        if use_cache and not tools:
+        messages, has_facts = self._build_messages(query, system_prompt=system_prompt)
+        if use_cache and not tools and not has_facts:
             cached = self.memory.get_cached_response(query)
             if cached is not None:
                 self.memory.record_usage("cache", "local", 0, 0, cached_hit=True)
@@ -149,7 +155,6 @@ class LunaBrain:
                 model="local-router",
             )
 
-        messages = self._build_messages(query, system_prompt=system_prompt)
         try:
             client = self._client_factory(api_key, base_url, provider)
             params: Dict[str, Any] = {

@@ -28,6 +28,67 @@ _MATH_PATTERN = re.compile(
     r"^(?:what is|calculate|calc|compute|solve)?\s*([-+*/().\d\s%^]+)\??$"
 )
 
+_UNIT_PATTERN = re.compile(
+    r"^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*"
+    r"(km|kilometers?|mi|miles?|kg|kilograms?|lb|lbs|pounds?|c|celsius|f|fahrenheit|gb|mb|tb|hr|hrs|hours?|min|mins|minutes?)"
+    r"\s+(?:to|in)\s+"
+    r"(km|kilometers?|mi|miles?|kg|kilograms?|lb|lbs|pounds?|c|celsius|f|fahrenheit|gb|mb|tb|hr|hrs|hours?|min|mins|minutes?)\??$"
+)
+
+
+def _norm_unit(u: str) -> str:
+    u = u.lower()
+    if u.startswith("km") or u.startswith("kilometer"):
+        return "km"
+    if u.startswith("mi"):
+        return "mi"
+    if u.startswith("kg") or u.startswith("kilogram"):
+        return "kg"
+    if u.startswith("lb") or u.startswith("pound"):
+        return "lb"
+    if u in ("c", "celsius"):
+        return "c"
+    if u in ("f", "fahrenheit"):
+        return "f"
+    if u in ("gb", "mb", "tb"):
+        return u
+    if u.startswith("hr") or u.startswith("hour"):
+        return "hr"
+    if u.startswith("min"):
+        return "min"
+    return u
+
+
+def convert_units(expr: str) -> Optional[str]:
+    """Deterministic unit conversions with 0 LLM tokens."""
+    m = _UNIT_PATTERN.match(expr.strip().lower())
+    if not m:
+        return None
+    val = float(m.group(1))
+    src = _norm_unit(m.group(2))
+    dst = _norm_unit(m.group(3))
+    if src == dst:
+        return f"{val:g} {dst}"
+
+    linear = {
+        ("km", "mi"): val * 0.621371,
+        ("mi", "km"): val * 1.60934,
+        ("kg", "lb"): val * 2.20462,
+        ("lb", "kg"): val * 0.453592,
+        ("gb", "mb"): val * 1024.0,
+        ("mb", "gb"): val / 1024.0,
+        ("tb", "gb"): val * 1024.0,
+        ("gb", "tb"): val / 1024.0,
+        ("hr", "min"): val * 60.0,
+        ("min", "hr"): val / 60.0,
+        ("c", "f"): (val * 9.0 / 5.0) + 32.0,
+        ("f", "c"): (val - 32.0) * 5.0 / 9.0,
+    }
+    res = linear.get((src, dst))
+    if res is None:
+        return None
+    return f"{val:g} {src} = {res:.4g} {dst}"
+
 
 def _eval_ast(node: ast.AST) -> float:
     if isinstance(node, ast.Expression):
@@ -133,6 +194,10 @@ class LocalRouter:
             ans = safe_calculate(math_match.group(1))
             if ans is not None:
                 return RouteResult(True, "math", f"The answer is {ans}.")
+
+        unit_ans = convert_units(lower)
+        if unit_ans is not None:
+            return RouteResult(True, "convert", unit_ans)
 
         return RouteResult(False, "llm")
 
