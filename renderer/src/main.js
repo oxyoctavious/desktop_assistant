@@ -8,7 +8,8 @@ const captionEl = document.querySelector('#caption');
 const errorEl = document.querySelector('#error');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 1.55, 5.0);
+camera.position.set(0, 2.2, 4.5);
+camera.lookAt(0, 2.2, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -23,6 +24,19 @@ let avatar = null;
 let mixer = null;
 let mode = 'idle';
 let started = performance.now();
+
+function removeSideWeapon(model) {
+  const remove = [];
+  model.updateMatrixWorld(true);
+  model.traverse((object) => {
+    if (!object.isMesh || !object.geometry) return;
+    if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+    const box = object.geometry.boundingBox;
+    // This asset stores the weapon as three meshes far to +X of the body.
+    if (box && box.min.x > 110) remove.push(object);
+  });
+  for (const object of remove) object.parent?.remove(object);
+}
 
 function makeFallback() {
   // Temporary procedural stand-in for the licensed VRM asset.
@@ -73,6 +87,7 @@ async function loadAvatar(url) {
   } else {
     // Generic GLB fallback: center and fit static or animated glTF models.
     const model = gltf.scene;
+    removeSideWeapon(model);
     const bounds = new THREE.Box3().setFromObject(model);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
@@ -80,6 +95,8 @@ async function loadAvatar(url) {
     model.scale.setScalar(3.5 / height);
     model.position.set(-center.x * model.scale.x, -bounds.min.y * model.scale.y - 0.25, -center.z * model.scale.z);
     scene.add(model);
+    camera.position.set(0, 2.25, 4.35);
+    camera.lookAt(0, 2.3, 0);
     avatar = { scene: model, update() {} };
     if (gltf.animations.length) {
       mixer = new THREE.AnimationMixer(model);
@@ -100,12 +117,15 @@ async function loadLocalModel(file) {
   const gltf = await new Promise((resolve, reject) => loader.parse(data, '', resolve, reject));
   const vrm = gltf.userData.vrm;
   const model = vrm?.scene ?? gltf.scene;
+  if (!vrm) removeSideWeapon(model);
   const bounds = new THREE.Box3().setFromObject(model);
   const size = bounds.getSize(new THREE.Vector3());
   const center = bounds.getCenter(new THREE.Vector3());
   model.scale.setScalar(3.5 / Math.max(size.y, 0.001));
   model.position.set(-center.x * model.scale.x, -bounds.min.y * model.scale.y - 0.25, -center.z * model.scale.z);
   scene.add(model);
+  camera.position.set(0, 2.25, 4.35);
+  camera.lookAt(0, 2.3, 0);
   if (avatar?.scene && avatar.scene !== model) scene.remove(avatar.scene);
   avatar = vrm ?? { scene: model, update() {} };
   mixer = null;
