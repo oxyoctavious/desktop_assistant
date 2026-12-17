@@ -1,6 +1,13 @@
 # Ignore the .env file from being pushed to git
 .env
 
-# Ignore Python cache
+# Ignore Python cache & environments
 __pycache__/
 *.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Ignore local runtime data & logs
+data/
+logs/

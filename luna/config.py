@@ -1,0 +1,71 @@
+"""Configuration loader for Luna AI."""
+
+from dataclasses import dataclass
+from pathlib import Path
+import os
+from typing import Optional
+
+from dotenv import load_dotenv
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True)
+class LunaConfig:
+    """Runtime settings loaded safely from environment variables."""
+
+    openai_api_key: Optional[str] = None
+    gemini_api_key: Optional[str] = None
+    llm_provider: str = "auto"
+    llm_model: str = ""
+    ollama_base_url: str = "http://localhost:11434/v1"
+    voice_pin: Optional[str] = None
+    auth_timeout_seconds: int = 300
+    max_auth_attempts: int = 3
+    max_tokens: int = 180
+    history_turns: int = 6
+    db_path: Path = BASE_DIR / "data" / "luna.db"
+    safe_files_dir: Path = BASE_DIR / "data" / "notes"
+
+    @classmethod
+    def from_env(cls, env_path: Optional[Path] = None) -> "LunaConfig":
+        """Load configuration from .env and OS environment without crashing on missing keys."""
+        load_dotenv(dotenv_path=env_path or (BASE_DIR / ".env"), override=False)
+
+        raw_pin = os.getenv("VOICE_PIN")
+        pin = raw_pin.strip().lower() if raw_pin and raw_pin.strip() else None
+
+        provider = os.getenv("LUNA_PROVIDER", "auto").strip().lower() or "auto"
+        model = os.getenv("LUNA_MODEL", "").strip()
+
+        def _int_env(name: str, default: int) -> int:
+            raw = os.getenv(name)
+            if not raw:
+                return default
+            try:
+                value = int(raw.strip())
+                return value if value > 0 else default
+            except ValueError:
+                return default
+
+        db_raw = os.getenv("LUNA_DB_PATH", "").strip()
+        db_path = Path(db_raw) if db_raw else (BASE_DIR / "data" / "luna.db")
+
+        files_raw = os.getenv("LUNA_FILES_DIR", "").strip()
+        safe_files_dir = Path(files_raw) if files_raw else (BASE_DIR / "data" / "notes")
+
+        return cls(
+            openai_api_key=os.getenv("OPENAI_API_KEY", "").strip() or None,
+            gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip() or None,
+            llm_provider=provider,
+            llm_model=model,
+            ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1").strip(),
+            voice_pin=pin,
+            auth_timeout_seconds=_int_env("AUTH_TIMEOUT_SECONDS", 300),
+            max_auth_attempts=_int_env("MAX_AUTH_ATTEMPTS", 3),
+            max_tokens=_int_env("LUNA_MAX_TOKENS", 180),
+            history_turns=_int_env("LUNA_HISTORY_TURNS", 6),
+            db_path=db_path,
+            safe_files_dir=safe_files_dir,
+        )
