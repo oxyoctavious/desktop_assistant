@@ -90,6 +90,7 @@ class VoiceIO:
                             sapi_speaker.Speak(text)
                         else:
                             self._speak_pyttsx3(text)
+                        self.last_error = ""
                 except Exception as exc:
                     self.last_error = str(exc)
                 finally:

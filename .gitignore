@@ -8,6 +8,7 @@ __pycache__/
 venv/
 node_modules/
 renderer/public/models/*.glb
+!renderer/public/models/transformers_5_optimus_prime.glb
 .pytest_cache/
 
 # Ignore local runtime data & logs
