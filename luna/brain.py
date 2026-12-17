@@ -87,8 +87,6 @@ class LunaBrain:
                 pref = "huggingface"
             elif self.config.gemini_api_key:
                 pref = "gemini"
-            elif self.config.openai_api_key:
-                pref = "openai"
             else:
                 return ("none", "none", None, None)
 
@@ -138,13 +136,17 @@ class LunaBrain:
 
         provider, model, api_key, base_url = self.resolve_provider()
         if provider == "none" or not api_key:
+            from luna.router import LocalRouter
+
+            suggestion = LocalRouter.suggest_command(query)
+            hint = f" Did you mean '{suggestion}'?" if suggestion else ""
             return BrainReply(
                 text=(
-                    "No AI backend is active. Start Ollama locally or set "
-                    "HF_TOKEN / OPENAI_API_KEY / GEMINI_API_KEY in .env."
+                    "Running in OpenAI-free offline mode."
+                    f"{hint} Say 'help' for local commands, or start Ollama / set HF_TOKEN for open AI chat."
                 ),
-                provider="none",
-                model="none",
+                provider="offline",
+                model="local-router",
             )
 
         messages = self._build_messages(query, system_prompt=system_prompt)
