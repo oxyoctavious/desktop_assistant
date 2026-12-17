@@ -396,9 +396,13 @@ class LunaGUI:
             self.append_chat("Luna", reply.text)
             self._set_face_state("speaking")
             if self.tts_var.get():
-                self.voice.speak(reply.text)
-            speak_ms = min(3200, max(900, len(reply.text) * 35))
-            self.root.after(speak_ms, lambda: self._set_face_state("idle"))
+                self.voice.speak(
+                    reply.text,
+                    on_done=lambda: self.root.after(0, lambda: self._set_face_state("idle")),
+                )
+            else:
+                speak_ms = min(2200, max(700, len(reply.text) * 28))
+                self.root.after(speak_ms, lambda: self._set_face_state("idle"))
         else:
             self._set_face_state("idle")
 

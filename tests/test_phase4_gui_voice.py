@@ -15,9 +15,11 @@ class DummyVoice(VoiceIO):
         super().__init__(enabled_tts=True)
         self.spoken = []
 
-    def speak(self, text: str) -> None:
+    def speak(self, text: str, on_done=None) -> None:
         if self.enabled_tts:
             self.spoken.append(text)
+        if on_done is not None:
+            on_done()
 
     def listen_once(self, timeout: int = 5, phrase_time_limit: int = 8) -> ListenResult:
         return ListenResult(ok=True, text="what is 6 * 7")
