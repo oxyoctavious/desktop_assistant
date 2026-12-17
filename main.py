@@ -11,6 +11,7 @@ from luna.config import LunaConfig
 from luna.memory import MemoryStore
 from luna.router import LocalRouter
 from luna.system_ops import SystemController
+from luna.tools import ToolRegistry
 
 
 @dataclass(frozen=True)
@@ -22,7 +23,7 @@ class AssistantResponse:
 
 
 class LunaAssistant:
-    """Coordinates auth, zero-token local routing, system ops, memory, and AI brain."""
+    """Coordinates auth, zero-token local routing, tools, memory, and AI brain."""
 
     def __init__(
         self,
@@ -34,6 +35,7 @@ class LunaAssistant:
         memory: Optional[MemoryStore] = None,
         router: Optional[LocalRouter] = None,
         brain: Optional[LunaBrain] = None,
+        tools: Optional[ToolRegistry] = None,
     ) -> None:
         self.config = config or LunaConfig.from_env()
         self.auth = auth or AuthManager(
@@ -52,6 +54,12 @@ class LunaAssistant:
         )
         self.router = router or LocalRouter(now_fn=self._now)
         self.brain = brain or LunaBrain(config=self.config, memory=self.memory)
+        self.tools = tools or ToolRegistry(
+            db_path=self.config.db_path,
+            safe_files_dir=self.config.safe_files_dir,
+            auth=self.auth,
+            system=self.system,
+        )
 
     def handle_input(self, raw_query: str) -> AssistantResponse:
         query = raw_query.strip()
@@ -96,10 +104,31 @@ class LunaAssistant:
                 )
             return AssistantResponse(route.response)
 
-        reply = self.brain.ask(query)
+        direct_tool = self.tools.try_direct(query)
+        if direct_tool.handled:
+            return AssistantResponse(direct_tool.text)
+
+        schemas = self.tools.select_schemas(query)
+        reply = self.brain.ask(query, tools=schemas or None)
+        total_tokens = reply.tokens_used
+
+        if reply.tool_calls:
+            call = reply.tool_calls[0]
+            tool_out = self.tools.execute_tool_call(call["name"], call["arguments"])
+            if tool_out.needs_synthesis and reply.provider != "none":
+                synth = self.brain.ask(
+                    f"User asked: {query}\nTool output:\n{tool_out.text}\nAnswer concisely.",
+                    use_cache=False,
+                )
+                total_tokens += synth.tokens_used
+                final_text = synth.text if synth.provider != "none" else tool_out.text
+            else:
+                final_text = tool_out.text
+            return AssistantResponse(text=final_text, tokens_used=total_tokens)
+
         return AssistantResponse(
             text=reply.text,
-            tokens_used=reply.tokens_used,
+            tokens_used=total_tokens,
             cached=reply.cached,
         )
 
