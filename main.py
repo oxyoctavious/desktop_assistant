@@ -150,33 +150,27 @@ def run_text_cli(assistant: LunaAssistant) -> None:
 
 
 def run_voice_cli(assistant: LunaAssistant) -> None:
-    import pyttsx3
-    import speech_recognition as sr
+    from luna.voice import VoiceIO
 
-    engine = pyttsx3.init()
-    recognizer = sr.Recognizer()
+    voice = VoiceIO(enabled_tts=True)
 
     def say(message: str) -> None:
         print(f"Luna: {message}")
-        engine.say(message)
-        engine.runAndWait()
+        voice.speak(message)
 
     say("Luna AI Assistant activated.")
-    with sr.Microphone() as source:
-        while True:
-            print("Listening...")
-            audio = recognizer.listen(source)
-            try:
-                query = recognizer.recognize_google(audio, language="en-in")
-            except Exception:
-                continue
+    while True:
+        print("Listening...")
+        heard = voice.listen_once()
+        if not heard.ok or not heard.text:
+            continue
 
-            print(f"You: {query}")
-            reply = assistant.handle_input(query)
-            if reply.text:
-                say(reply.text)
-            if reply.should_quit:
-                break
+        print(f"You: {heard.text}")
+        reply = assistant.handle_input(heard.text)
+        if reply.text:
+            say(reply.text)
+        if reply.should_quit:
+            break
 
 
 def main() -> None:
