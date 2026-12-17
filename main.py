@@ -3,11 +3,13 @@
 import argparse
 from dataclasses import dataclass
 import datetime
+import re
 from typing import Callable, Optional
 
 from luna.auth import AuthManager
 from luna.brain import LunaBrain
 from luna.config import LunaConfig
+from luna.knowledge import LocalKnowledgeBase
 from luna.memory import MemoryStore
 from luna.router import LocalRouter
 from luna.system_ops import SystemController
@@ -25,7 +27,7 @@ class AssistantResponse:
 
 
 class LunaAssistant:
-    """Coordinates auth, telemetry, timers, zero-token routing, tools, memory, and AI brain."""
+    """Coordinates auth, telemetry, timers, memory, knowledge search, tools, and AI brain."""
 
     def __init__(
         self,
@@ -40,6 +42,7 @@ class LunaAssistant:
         tools: Optional[ToolRegistry] = None,
         telemetry: Optional[SystemTelemetry] = None,
         timers: Optional[TimerManager] = None,
+        knowledge: Optional[LocalKnowledgeBase] = None,
     ) -> None:
         self.config = config or LunaConfig.from_env()
         self.auth = auth or AuthManager(
@@ -66,6 +69,50 @@ class LunaAssistant:
         )
         self.telemetry = telemetry or SystemTelemetry()
         self.timers = timers or TimerManager()
+        self.knowledge = knowledge or LocalKnowledgeBase(root_dir=self.config.safe_files_dir)
+
+    def _handle_memory_and_knowledge(self, query: str, lower: str) -> Optional[AssistantResponse]:
+        # Long-term fact memory (0 tokens)
+        if lower in ("what do you remember", "list memory", "my facts", "show memory"):
+            facts = self.memory.list_facts()
+            if not facts:
+                return AssistantResponse("I have no saved facts yet. Say 'remember that ...' to teach me.")
+            return AssistantResponse("Remembered facts:\n- " + "\n- ".join(facts))
+
+        m_rem = re.match(r"^remember\s+(?:that\s+)?(.+)$", query, re.IGNORECASE)
+        if m_rem:
+            return AssistantResponse(self.memory.save_fact(m_rem.group(1)))
+
+        m_forget = re.match(r"^forget\s+(.+)$", query, re.IGNORECASE)
+        if m_forget:
+            removed = self.memory.forget_fact(m_forget.group(1))
+            return AssistantResponse(
+                f"Forgot {removed} matching fact(s)." if removed else "No matching fact found."
+            )
+
+        # Local document knowledge search (0 embedding cost)
+        m_kb = re.match(
+            r"^(?:search\s+(?:my\s+)?(?:files|docs|documents|notes)\s+(?:for|about)|ask\s+my\s+notes(?:\s+about)?)\s+(.+)$",
+            query,
+            re.IGNORECASE,
+        )
+        if m_kb:
+            topic = m_kb.group(1).strip()
+            hits = self.knowledge.search(topic, top_k=2)
+            if not hits:
+                return AssistantResponse(f"No matching notes/files found for '{topic}'.")
+            provider, _m, _k, _u = self.brain.resolve_provider()
+            if provider == "none":
+                formatted = " ".join(f"[{h.filename}] {h.snippet}" for h in hits)
+                return AssistantResponse(formatted)
+            context = "\n".join(f"[{h.filename}]: {h.snippet}" for h in hits)
+            reply = self.brain.ask(
+                f"Answer concisely using these local notes:\n{context}\n\nQuestion: {topic}",
+                use_cache=False,
+            )
+            return AssistantResponse(text=reply.text, tokens_used=reply.tokens_used)
+
+        return None
 
     def _handle_friday_commands(self, lower: str) -> Optional[AssistantResponse]:
         # Timers & Pomodoro (0 tokens)
@@ -84,24 +131,24 @@ class LunaAssistant:
         ):
             return AssistantResponse(self.telemetry.format_report(check_network=True))
 
-        if lower in ("cpu", "cpu usage"):
+        if lower in ("cpu", "cpu usage", "check cpu"):
             cpu = self.telemetry.get_cpu_percent()
             return AssistantResponse(f"CPU load is {cpu}%." if cpu is not None else "CPU telemetry unavailable.")
 
-        if lower in ("ram", "memory", "ram usage"):
+        if lower in ("ram", "memory", "ram usage", "check ram"):
             pct, used, total = self.telemetry.get_memory_info()
             if pct is None:
                 return AssistantResponse("RAM telemetry unavailable.")
             return AssistantResponse(f"RAM usage is {pct:.0f}% ({used}/{total} GB).")
 
-        if lower in ("battery", "power", "battery status"):
+        if lower in ("battery", "power", "battery status", "check battery"):
             pct, charging = self.telemetry.get_battery_info()
             if pct is None:
                 return AssistantResponse("No battery detected (desktop power).")
             state = "charging" if charging else "on battery"
             return AssistantResponse(f"Battery is at {pct}% ({state}).")
 
-        if lower in ("disk", "storage", "disk space"):
+        if lower in ("disk", "storage", "disk space", "check disk"):
             snap = self.telemetry.snapshot(check_network=False)
             return AssistantResponse(f"Disk has {snap.disk_free_gb}/{snap.disk_total_gb} GB free.")
 
@@ -128,10 +175,10 @@ class LunaAssistant:
                 f"Coding mode engaged: opened VS Code & GitHub. {timer_msg} {tasks}"
             )
 
-        # Clipboard AI Copilot (summarizes/explains/fixes clipboard without typing)
+        # Clipboard AI Copilot
         if lower in ("summarize clipboard", "explain clipboard", "fix clipboard", "fix clipboard grammar"):
             clip = self.tools.read_clipboard(max_chars=1200)
-            if clip in ("Clipboard is empty.",) or clip.startswith("Clipboard unavailable:"):
+            if clip == "Clipboard is empty." or clip.startswith("Clipboard unavailable:"):
                 return AssistantResponse(clip)
             action = (
                 "Fix grammar and spelling concisely"
@@ -145,26 +192,9 @@ class LunaAssistant:
 
         return None
 
-    def handle_input(self, raw_query: str) -> AssistantResponse:
-        query = raw_query.strip()
-        if not query:
-            return AssistantResponse("")
-
-        lower = query.lower()
-
-        if lower in ("luna quit", "quit", "exit"):
-            return AssistantResponse("Goodbye!", should_quit=True)
-
-        if "hey luna" in lower:
-            self.active = True
-            remainder = lower.replace("hey luna", "", 1).strip(" ,.!?")
-            if not remainder:
-                return AssistantResponse("Online and listening.")
-            query = remainder
-            lower = remainder
-
-        if self.require_wake_word and not self.active:
-            return AssistantResponse("")
+    def _try_local_single(self, query: str) -> Optional[AssistantResponse]:
+        """Try zero-token local handlers without calling any LLM."""
+        lower = query.strip().lower()
 
         auth_result = self.auth.handle_query(query)
         if auth_result.handled:
@@ -173,6 +203,10 @@ class LunaAssistant:
         sys_result = self.system.execute(query)
         if sys_result.handled:
             return AssistantResponse(sys_result.message)
+
+        mem_kb = self._handle_memory_and_knowledge(query, lower)
+        if mem_kb is not None:
+            return mem_kb
 
         friday_result = self._handle_friday_commands(lower)
         if friday_result is not None:
@@ -196,23 +230,88 @@ class LunaAssistant:
         if direct_tool.handled:
             return AssistantResponse(direct_tool.text)
 
+        return None
+
+    def _try_compound_local(self, query: str) -> Optional[AssistantResponse]:
+        """Execute multi-part local commands like 'check cpu and list tasks' in 0 tokens."""
+        lower = query.lower()
+        protected = ("remember ", "save note", "add task", "search ", "explain ", "summarize ")
+        if any(p in lower for p in protected):
+            return None
+        parts = [p.strip() for p in re.split(r"\s+(?:and|then)\s+", query, flags=re.IGNORECASE) if p.strip()]
+        if len(parts) < 2 or len(parts) > 3:
+            return None
+
+        results: list[str] = []
+        for part in parts:
+            res = self._try_local_single(part)
+            if res is None or res.tokens_used > 0:
+                return None
+            if res.text:
+                results.append(res.text)
+        return AssistantResponse(" ".join(results)) if results else None
+
+    def handle_input(self, raw_query: str) -> AssistantResponse:
+        query = raw_query.strip()
+        if not query:
+            return AssistantResponse("")
+
+        lower = query.lower()
+
+        if lower in ("luna quit", "quit", "exit"):
+            return AssistantResponse("Goodbye!", should_quit=True)
+
+        if "hey luna" in lower:
+            self.active = True
+            remainder = lower.replace("hey luna", "", 1).strip(" ,.!?")
+            if not remainder:
+                return AssistantResponse("Online and listening.")
+            query = remainder
+            lower = remainder
+
+        if self.require_wake_word and not self.active:
+            return AssistantResponse("")
+
+        compound = self._try_compound_local(query)
+        if compound is not None:
+            return compound
+
+        local_single = self._try_local_single(query)
+        if local_single is not None:
+            return local_single
+
         schemas = self.tools.select_schemas(query)
         reply = self.brain.ask(query, tools=schemas or None)
         total_tokens = reply.tokens_used
 
+        # Multi-step tool execution (max 2 steps to protect token budget)
         if reply.tool_calls:
-            call = reply.tool_calls[0]
-            tool_out = self.tools.execute_tool_call(call["name"], call["arguments"])
-            if tool_out.needs_synthesis and reply.provider not in ("none", "offline"):
+            tool_outputs: list[str] = []
+            for call in reply.tool_calls[:2]:
+                tool_out = self.tools.execute_tool_call(call["name"], call["arguments"])
+                tool_outputs.append(tool_out.text)
+                needs_synth = tool_out.needs_synthesis
+
+            combined_out = "\n".join(tool_outputs)
+            if needs_synth and reply.provider not in ("none", "offline"):
                 synth = self.brain.ask(
-                    f"User asked: {query}\nTool output:\n{tool_out.text}\nAnswer concisely.",
+                    f"User asked: {query}\nTool output:\n{combined_out}\nAnswer concisely.",
                     use_cache=False,
                 )
                 total_tokens += synth.tokens_used
-                final_text = synth.text if synth.provider not in ("none", "offline") else tool_out.text
+                final_text = synth.text if synth.provider not in ("none", "offline") else combined_out
             else:
-                final_text = tool_out.text
+                final_text = combined_out
             return AssistantResponse(text=final_text, tokens_used=total_tokens)
+
+        # Smart offline recall before giving generic offline hint
+        if reply.provider in ("none", "offline"):
+            recalled = self.memory.recall_facts(query, limit=2)
+            if recalled:
+                return AssistantResponse("From memory: " + "; ".join(recalled))
+            kb_hits = self.knowledge.search(query, top_k=1)
+            if kb_hits:
+                return AssistantResponse(f"From {kb_hits[0].filename}: {kb_hits[0].snippet}")
 
         return AssistantResponse(
             text=reply.text,

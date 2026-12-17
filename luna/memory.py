@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
+import re
 import sqlite3
 import time
 from typing import Dict, List, Optional
@@ -53,6 +54,12 @@ class MemoryStore:
                     completion_tokens INTEGER NOT NULL,
                     cached_hit INTEGER NOT NULL,
                     created_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS facts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    fact_text TEXT NOT NULL UNIQUE,
+                    keywords TEXT NOT NULL,
+                    updated_at REAL NOT NULL
                 );
                 """
             )
@@ -167,3 +174,63 @@ class MemoryStore:
             cache_hits=int(cache_hits),
             llm_calls=int(llm_calls),
         )
+
+    # --- Long-Term Fact Memory ---
+
+    @staticmethod
+    def _extract_keywords(text: str) -> set[str]:
+        stop = {
+            "the", "is", "are", "a", "an", "and", "or", "to", "in", "of", "for",
+            "on", "my", "i", "that", "this", "it", "am", "what", "who", "do", "you",
+            "remember", "about", "me", "with", "use", "prefer",
+        }
+        tokens = set(re.findall(r"[a-z0-9]+", text.lower()))
+        return {t for t in tokens if len(t) > 1 and t not in stop}
+
+    def save_fact(self, fact_text: str) -> str:
+        clean = " ".join(fact_text.strip().split())
+        if not clean:
+            return "Please specify something to remember."
+        kw = " ".join(sorted(self._extract_keywords(clean)))
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO facts (fact_text, keywords, updated_at) VALUES (?, ?, ?)
+                ON CONFLICT(fact_text) DO UPDATE SET
+                    keywords = excluded.keywords,
+                    updated_at = excluded.updated_at
+                """,
+                (clean, kw, time.time()),
+            )
+        return f"Remembered: {clean}"
+
+    def recall_facts(self, query: str, limit: int = 3) -> List[str]:
+        q_kw = self._extract_keywords(query)
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT fact_text, keywords FROM facts ORDER BY updated_at DESC"
+            ).fetchall()
+        if not rows:
+            return []
+        if not q_kw:
+            return [r[0] for r in rows[:limit]]
+
+        scored: List[tuple[int, str]] = []
+        for fact_text, kw_str in rows:
+            fact_kw = set(kw_str.split()) if kw_str else self._extract_keywords(fact_text)
+            overlap = len(q_kw & fact_kw)
+            if overlap > 0:
+                scored.append((overlap, fact_text))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        return [item[1] for item in scored[:limit]]
+
+    def list_facts(self) -> List[str]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT fact_text FROM facts ORDER BY updated_at DESC").fetchall()
+        return [r[0] for r in rows]
+
+    def forget_fact(self, keyword: str) -> int:
+        needle = f"%{keyword.strip().lower()}%"
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM facts WHERE LOWER(fact_text) LIKE ?", (needle,))
+            return int(cur.rowcount or 0)
