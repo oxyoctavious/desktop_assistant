@@ -17,9 +17,11 @@ class LunaConfig:
 
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
+    hf_token: Optional[str] = None
     llm_provider: str = "auto"
     llm_model: str = ""
     ollama_base_url: str = "http://localhost:11434/v1"
+    hf_base_url: str = "https://router.huggingface.co/v1"
     voice_pin: Optional[str] = None
     auth_timeout_seconds: int = 300
     max_auth_attempts: int = 3
@@ -58,9 +60,15 @@ class LunaConfig:
         return cls(
             openai_api_key=os.getenv("OPENAI_API_KEY", "").strip() or None,
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip() or None,
+            hf_token=(
+                os.getenv("HF_TOKEN", "").strip()
+                or os.getenv("HUGGINGFACEHUB_API_TOKEN", "").strip()
+                or None
+            ),
             llm_provider=provider,
             llm_model=model,
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1").strip(),
+            hf_base_url=os.getenv("HF_BASE_URL", "https://router.huggingface.co/v1").strip(),
             voice_pin=pin,
             auth_timeout_seconds=_int_env("AUTH_TIMEOUT_SECONDS", 300),
             max_auth_attempts=_int_env("MAX_AUTH_ATTEMPTS", 3),
