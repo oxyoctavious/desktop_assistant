@@ -16,6 +16,8 @@
       .caption { position: fixed; z-index: 2; left: 10%; right: 10%; bottom: 8vh; text-align: center; color: #d5f4ff; font-size: clamp(16px, 2.2vw, 22px); text-shadow: 0 0 22px #1b9bb8; }
       .hint { position: fixed; z-index: 2; bottom: 26px; right: 34px; color: #628da0; font-size: 11px; letter-spacing: .16em; }
       .readout { position: fixed; z-index: 2; left: 34px; bottom: 25px; color: #4f8297; font: 10px/1.8 Consolas, monospace; letter-spacing: .09em; }
+      .load-model { position: fixed; z-index: 3; right: 34px; bottom: 62px; padding: 10px 16px; border: 1px solid #42d8f477; color: #bdefff; background: #071b28dd; font: 11px Consolas, monospace; letter-spacing: .12em; cursor: pointer; }
+      .load-model:hover { background: #0d3447; box-shadow: 0 0 24px #17c4e344; }
       #error { position: fixed; inset: auto 20px 20px; z-index: 5; color: #ffbf8d; text-align: center; }
     </style>
   </head>
@@ -23,6 +25,8 @@
     <div id="stage"></div>
     <header class="hud"><span class="brand">LUNA // Synthetic Interface</span><span class="state" id="state">IDLE</span></header>
     <div class="readout">NEURAL LINK&nbsp; 99.8%<br>CORE TEMP&nbsp;&nbsp; 32.4°C<br>SECURE CHANNEL&nbsp; ACTIVE</div>
+    <button class="load-model" id="load-model">LOAD LOCAL GLB</button>
+    <input id="model-file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden />
     <div class="caption" id="caption">Systems nominal. Ready for input.</div>
     <div class="hint">ORIGINAL ROBOTIC AVATAR · VRM READY</div>
     <div id="error" role="status"></div>

@@ -92,6 +92,33 @@ async function loadAvatar(url) {
   }
 }
 
+async function loadLocalModel(file) {
+  const loader = new GLTFLoader();
+  loader.register((parser) => new VRMLoaderPlugin(parser));
+  errorEl.textContent = `Loading ${file.name}…`;
+  const data = await file.arrayBuffer();
+  const gltf = await new Promise((resolve, reject) => loader.parse(data, '', resolve, reject));
+  const vrm = gltf.userData.vrm;
+  const model = vrm?.scene ?? gltf.scene;
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  model.scale.setScalar(3.5 / Math.max(size.y, 0.001));
+  model.position.set(-center.x * model.scale.x, -bounds.min.y * model.scale.y - 0.25, -center.z * model.scale.z);
+  scene.add(model);
+  if (avatar?.scene && avatar.scene !== model) scene.remove(avatar.scene);
+  avatar = vrm ?? { scene: model, update() {} };
+  mixer = null;
+  if (gltf.animations.length) {
+    mixer = new THREE.AnimationMixer(model);
+    gltf.animations.forEach((clip) => mixer.clipAction(clip).play());
+  }
+  const standIn = scene.children.find((child) => child.userData.mouth);
+  if (standIn) scene.remove(standIn);
+  errorEl.textContent = gltf.animations.length ? '' : `${file.name} loaded · static model (no embedded animation)`;
+  captionEl.textContent = file.name.replace(/\.(glb|gltf)$/i, '');
+}
+
 scene.add(makeFallback());
 const haloMat = new THREE.MeshBasicMaterial({ color: 0x20cbed, transparent: true, opacity: 0.2, side: THREE.DoubleSide });
 const halo = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.012, 8, 120), haloMat);
@@ -99,7 +126,16 @@ halo.position.set(0, 1.15, -0.75); scene.add(halo);
 const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.34, 0.008, 8, 120), new THREE.MeshBasicMaterial({ color: 0x467fbb, transparent: true, opacity: 0.35 }));
 innerHalo.position.set(0, 1.15, -0.8); scene.add(innerHalo);
 const modelUrl = new URLSearchParams(location.search).get('model') || '/models/optimus_prime.glb';
-if (modelUrl) loadAvatar(modelUrl).catch((err) => { errorEl.textContent = `Could not load VRM: ${err.message}`; });
+if (modelUrl) loadAvatar(modelUrl).catch((err) => { errorEl.textContent = `Local model not found. Use LOAD LOCAL GLB to choose your file.`; console.warn('Model load failed:', err); });
+const modelInput = document.querySelector('#model-file');
+document.querySelector('#load-model').addEventListener('click', () => modelInput.click());
+modelInput.addEventListener('change', async () => {
+  const file = modelInput.files?.[0];
+  if (!file) return;
+  try { await loadLocalModel(file); }
+  catch (err) { errorEl.textContent = `Could not load ${file.name}: ${err.message}`; }
+  modelInput.value = '';
+});
 
 function setState(next, text) {
   if (!['idle', 'listening', 'thinking', 'speaking', 'alert'].includes(next)) return;
