@@ -16,6 +16,7 @@ COMPACT_SYSTEM_PROMPT = (
 
 DEFAULT_MODELS = {
     "ollama": "llama3.2:3b",
+    "huggingface": "Qwen/Qwen2.5-7B-Instruct",
     "gemini": "gemini-2.5-flash-lite",
     "openai": "gpt-4o-mini",
 }
@@ -77,9 +78,13 @@ class LunaBrain:
     def resolve_provider(self) -> tuple[str, str, Optional[str], Optional[str]]:
         """Return (provider, model, api_key, base_url)."""
         pref = self.config.llm_provider
+        if pref == "hf":
+            pref = "huggingface"
         if pref == "auto":
             if self._ollama_probe(self.config.ollama_base_url):
                 pref = "ollama"
+            elif self.config.hf_token:
+                pref = "huggingface"
             elif self.config.gemini_api_key:
                 pref = "gemini"
             elif self.config.openai_api_key:
@@ -90,6 +95,10 @@ class LunaBrain:
         model = self.config.llm_model or DEFAULT_MODELS.get(pref, "gpt-4o-mini")
         if pref == "ollama":
             return ("ollama", model, "ollama", self.config.ollama_base_url)
+        if pref == "huggingface":
+            if not self.config.hf_token:
+                return ("none", "none", None, None)
+            return ("huggingface", model, self.config.hf_token, self.config.hf_base_url)
         if pref == "gemini":
             if not self.config.gemini_api_key:
                 return ("none", "none", None, None)
@@ -132,7 +141,7 @@ class LunaBrain:
             return BrainReply(
                 text=(
                     "No AI backend is active. Start Ollama locally or set "
-                    "OPENAI_API_KEY / GEMINI_API_KEY in .env."
+                    "HF_TOKEN / OPENAI_API_KEY / GEMINI_API_KEY in .env."
                 ),
                 provider="none",
                 model="none",
