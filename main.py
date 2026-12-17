@@ -6,7 +6,10 @@ import datetime
 from typing import Callable, Optional
 
 from luna.auth import AuthManager
+from luna.brain import LunaBrain
 from luna.config import LunaConfig
+from luna.memory import MemoryStore
+from luna.router import LocalRouter
 from luna.system_ops import SystemController
 
 
@@ -19,7 +22,7 @@ class AssistantResponse:
 
 
 class LunaAssistant:
-    """Coordinates authentication, local system commands, and AI replies."""
+    """Coordinates auth, zero-token local routing, system ops, memory, and AI brain."""
 
     def __init__(
         self,
@@ -28,6 +31,9 @@ class LunaAssistant:
         system: Optional[SystemController] = None,
         require_wake_word: bool = False,
         now_fn: Callable[[], datetime.datetime] = datetime.datetime.now,
+        memory: Optional[MemoryStore] = None,
+        router: Optional[LocalRouter] = None,
+        brain: Optional[LunaBrain] = None,
     ) -> None:
         self.config = config or LunaConfig.from_env()
         self.auth = auth or AuthManager(
@@ -39,6 +45,13 @@ class LunaAssistant:
         self.require_wake_word = require_wake_word
         self.active = not require_wake_word
         self._now = now_fn
+
+        self.memory = memory or MemoryStore(
+            db_path=self.config.db_path,
+            max_history_turns=self.config.history_turns,
+        )
+        self.router = router or LocalRouter(now_fn=self._now)
+        self.brain = brain or LunaBrain(config=self.config, memory=self.memory)
 
     def handle_input(self, raw_query: str) -> AssistantResponse:
         query = raw_query.strip()
@@ -69,14 +82,25 @@ class LunaAssistant:
         if sys_result.handled:
             return AssistantResponse(sys_result.message)
 
-        if "the time" in lower or lower in ("time", "what time is it"):
-            return AssistantResponse(f"The time is {self._now().strftime('%H:%M')}.")
+        route = self.router.route(query)
+        if route.handled:
+            if route.intent == "reset_chat":
+                self.memory.clear_history()
+                return AssistantResponse("Chat history cleared.")
+            if route.intent == "usage":
+                stats = self.memory.get_usage_summary()
+                return AssistantResponse(
+                    f"Tokens used: {stats.total_tokens} "
+                    f"(prompt: {stats.prompt_tokens}, completion: {stats.completion_tokens}), "
+                    f"LLM calls: {stats.llm_calls}, cache hits: {stats.cache_hits}."
+                )
+            return AssistantResponse(route.response)
 
-        if "the date" in lower or lower in ("date", "today's date", "what is the date"):
-            return AssistantResponse(f"Today is {self._now().strftime('%A, %B %d, %Y')}.")
-
+        reply = self.brain.ask(query)
         return AssistantResponse(
-            "Local command handled no match; AI brain module will be enabled in Phase 2."
+            text=reply.text,
+            tokens_used=reply.tokens_used,
+            cached=reply.cached,
         )
 
 
