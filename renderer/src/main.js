@@ -173,6 +173,21 @@ window.addEventListener('message', (event) => {
     avatar.expressionManager.setValue('aa', THREE.MathUtils.clamp(Number(data.level) || 0, 0, 1));
   }
 });
+let rendererSocket;
+function connectAssistantBridge() {
+  rendererSocket = new WebSocket('ws://127.0.0.1:8765');
+  rendererSocket.addEventListener('message', ({ data }) => {
+    try {
+      const event = JSON.parse(data);
+      if (event.source !== 'luna') return;
+      if (event.type === 'state') setState(event.state, event.text);
+      if (event.type === 'response') captionEl.textContent = String(event.text ?? '');
+    } catch (err) { console.warn('Invalid LUNA bridge event:', err); }
+  });
+  rendererSocket.addEventListener('close', () => setTimeout(connectAssistantBridge, 1500));
+  rendererSocket.addEventListener('error', () => rendererSocket.close());
+}
+connectAssistantBridge();
 window.lunaAvatar = Object.freeze({ setState, loadAvatar });
 
 const clock = new THREE.Clock();

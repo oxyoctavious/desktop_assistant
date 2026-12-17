@@ -4,3 +4,4 @@ pyttsx3>=2.90
 SpeechRecognition>=3.10.0
 pyautogui>=0.9.54
 pytest>=8.0.0
+websockets>=12.0

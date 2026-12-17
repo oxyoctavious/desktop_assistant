@@ -116,20 +116,40 @@ class VoiceIO:
         self._ensure_worker()
         self._tts_queue.put((text, on_done))
 
-    def listen_once(self, timeout: int = 5, phrase_time_limit: int = 8) -> ListenResult:
+    def listen_once(self, timeout: int = 8, phrase_time_limit: int = 12) -> ListenResult:
         try:
             import speech_recognition as sr
         except ImportError as exc:
             return ListenResult(ok=False, error=f"SpeechRecognition not installed: {exc}")
 
         recognizer = sr.Recognizer()
+        recognizer.dynamic_energy_threshold = True
+        recognizer.pause_threshold = 0.75
+        recognizer.non_speaking_duration = 0.35
         try:
             with sr.Microphone() as source:
-                recognizer.adjust_for_ambient_noise(source, duration=0.3)
+                # Give automatic gain calibration enough time to estimate a noisy room.
+                recognizer.adjust_for_ambient_noise(source, duration=0.7)
                 audio = recognizer.listen(
                     source, timeout=timeout, phrase_time_limit=phrase_time_limit
                 )
-            text = recognizer.recognize_google(audio, language=self.language)
+            result = recognizer.recognize_google(audio, language=self.language, show_all=True)
+            if isinstance(result, dict):
+                alternatives = result.get("alternative", [])
+                text = alternatives[0].get("transcript", "") if alternatives else ""
+            else:
+                text = str(result)
+            if not text.strip():
+                return ListenResult(
+                    ok=False,
+                    error="I heard speech but could not make out the words. Try again closer to the microphone.",
+                )
             return ListenResult(ok=True, text=text.strip())
+        except sr.WaitTimeoutError:
+            return ListenResult(ok=False, error="I didn’t hear anything. Click Speak and start talking.")
+        except sr.UnknownValueError:
+            return ListenResult(ok=False, error="I couldn’t understand that. Try speaking clearly and a little slower.")
+        except sr.RequestError as exc:
+            return ListenResult(ok=False, error=f"Speech recognition service unavailable: {exc}")
         except Exception as exc:
-            return ListenResult(ok=False, error=str(exc))
+            return ListenResult(ok=False, error=f"Microphone error: {exc}")
