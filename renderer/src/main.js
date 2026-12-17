@@ -6,6 +6,10 @@ const stage = document.querySelector('#stage');
 const stateEl = document.querySelector('#state');
 const captionEl = document.querySelector('#caption');
 const errorEl = document.querySelector('#error');
+const connectionEl = document.querySelector('#connection');
+const commandInput = document.querySelector('#command');
+const commandForm = document.querySelector('#command-form');
+const listenButton = document.querySelector('#listen');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
 camera.position.set(0, 2.25, 3.7);
@@ -176,18 +180,31 @@ window.addEventListener('message', (event) => {
 let rendererSocket;
 function connectAssistantBridge() {
   rendererSocket = new WebSocket('ws://127.0.0.1:8765');
+  rendererSocket.addEventListener('open', () => { connectionEl.textContent = 'LUNA BACKEND CONNECTED'; connectionEl.style.color = '#67e8a5'; });
   rendererSocket.addEventListener('message', ({ data }) => {
     try {
       const event = JSON.parse(data);
       if (event.source !== 'luna') return;
       if (event.type === 'state') setState(event.state, event.text);
       if (event.type === 'response') captionEl.textContent = String(event.text ?? '');
+      if (event.type === 'transcript') { commandInput.value = String(event.text ?? ''); commandInput.focus(); }
+      if (event.type === 'error') errorEl.textContent = String(event.text ?? 'Voice input failed.');
     } catch (err) { console.warn('Invalid LUNA bridge event:', err); }
   });
-  rendererSocket.addEventListener('close', () => setTimeout(connectAssistantBridge, 1500));
+  rendererSocket.addEventListener('close', () => { connectionEl.textContent = 'BACKEND OFFLINE · START LUNA'; connectionEl.style.color = '#ffbf8d'; setTimeout(connectAssistantBridge, 1500); });
   rendererSocket.addEventListener('error', () => rendererSocket.close());
 }
 connectAssistantBridge();
+commandForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const text = commandInput.value.trim();
+  if (!text || rendererSocket?.readyState !== WebSocket.OPEN) return;
+  rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'query', text }));
+  commandInput.value = '';
+});
+listenButton.addEventListener('click', () => {
+  if (rendererSocket?.readyState === WebSocket.OPEN) rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
+});
 window.lunaAvatar = Object.freeze({ setState, loadAvatar });
 
 const clock = new THREE.Clock();

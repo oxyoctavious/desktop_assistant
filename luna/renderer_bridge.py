@@ -10,9 +10,10 @@ from typing import Any
 class RendererBridge:
     """Broadcast small UI events to renderer tabs connected on loopback."""
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 8765) -> None:
+    def __init__(self, host: str = "127.0.0.1", port: int = 8765, on_message=None) -> None:
         self.host = host
         self.port = port
+        self.on_message = on_message
         self._clients: set[Any] = set()
         self._lock = threading.Lock()
         self._server = None
@@ -33,9 +34,12 @@ class RendererBridge:
         with self._lock:
             self._clients.add(websocket)
         try:
-            for _message in websocket:
-                # Renderer-to-Python commands are intentionally not accepted yet.
-                continue
+            for message in websocket:
+                if self.on_message is not None:
+                    try:
+                        self.on_message(json.loads(message))
+                    except (json.JSONDecodeError, TypeError):
+                        continue
         finally:
             with self._lock:
                 self._clients.discard(websocket)

@@ -18,6 +18,12 @@
       .readout { position: fixed; z-index: 2; left: 34px; bottom: 25px; color: #4f8297; font: 10px/1.8 Consolas, monospace; letter-spacing: .09em; }
       .load-model { position: fixed; z-index: 3; right: 34px; bottom: 62px; padding: 10px 16px; border: 1px solid #42d8f477; color: #bdefff; background: #071b28dd; font: 11px Consolas, monospace; letter-spacing: .12em; cursor: pointer; }
       .load-model:hover { background: #0d3447; box-shadow: 0 0 24px #17c4e344; }
+      .controls { position: fixed; z-index: 3; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 10px; width: min(620px, 72vw); }
+      .controls input { min-width: 0; flex: 1; padding: 13px 16px; color: #e4f8ff; border: 1px solid #3ca4bd66; background: #071421ef; outline: none; font: 14px "Segoe UI", sans-serif; }
+      .controls button { padding: 0 16px; border: 1px solid #36d3ee88; color: #07121a; background: #57dff4; font: 700 12px Consolas, monospace; cursor: pointer; }
+      .controls button.secondary { color: #a9efff; background: #082232; }
+      .controls input:focus { border-color: #5ce8ff; box-shadow: 0 0 20px #24c9e533; }
+      .connection { position: fixed; right: 34px; top: 82px; color: #64889a; font: 10px Consolas, monospace; letter-spacing: .1em; }
       #error { position: fixed; inset: auto 20px 20px; z-index: 5; color: #ffbf8d; text-align: center; }
     </style>
   </head>
@@ -29,6 +35,12 @@
     <input id="model-file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden />
     <div class="caption" id="caption">Systems nominal. Ready for input.</div>
     <div class="hint">ORIGINAL ROBOTIC AVATAR · VRM READY</div>
+    <div class="connection" id="connection">CONNECTING TO LUNA…</div>
+    <form class="controls" id="command-form">
+      <button class="secondary" id="listen" type="button" aria-label="Speak a command">MIC</button>
+      <input id="command" autocomplete="off" placeholder="Ask LUNA anything…" aria-label="Message LUNA" />
+      <button type="submit">SEND</button>
+    </form>
     <div id="error" role="status"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
