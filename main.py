@@ -115,7 +115,7 @@ class LunaAssistant:
         if reply.tool_calls:
             call = reply.tool_calls[0]
             tool_out = self.tools.execute_tool_call(call["name"], call["arguments"])
-            if tool_out.needs_synthesis and reply.provider != "none":
+            if tool_out.needs_synthesis and reply.provider not in ("none", "offline"):
                 synth = self.brain.ask(
                     f"User asked: {query}\nTool output:\n{tool_out.text}\nAnswer concisely.",
                     use_cache=False,

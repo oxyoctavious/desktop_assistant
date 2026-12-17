@@ -3,6 +3,7 @@
 import ast
 from dataclasses import dataclass
 import datetime
+import difflib
 import operator
 import re
 from typing import Callable, Optional
@@ -80,6 +81,23 @@ class LocalRouter:
         if lower in ("hi", "hello", "hey", "good morning", "good evening", "good afternoon"):
             return RouteResult(True, "greeting", "Hello! How can I help you?")
 
+        if lower in ("how are you", "how are you doing", "how r u"):
+            return RouteResult(True, "smalltalk", "I'm doing great and ready to help!")
+
+        if lower in ("who are you", "what is your name", "introduce yourself"):
+            return RouteResult(
+                True,
+                "identity",
+                "I'm Luna, your local-first desktop AI assistant.",
+            )
+
+        if "tell me a joke" in lower or lower == "joke":
+            return RouteResult(
+                True,
+                "joke",
+                "Why do programmers prefer dark mode? Because light attracts bugs.",
+            )
+
         if lower in ("thanks", "thank you", "thank you luna", "thanks luna"):
             return RouteResult(True, "thanks", "You're welcome!")
 
@@ -88,9 +106,9 @@ class LocalRouter:
                 True,
                 "help",
                 (
-                    "I can answer questions (AI), check time/date, do math, open apps/websites, "
-                    "control volume, manage notes/reminders, and run PIN-protected system actions. "
-                    "Say 'usage' for token stats or 'reset chat' to clear history."
+                    "I can check time/date, do math, manage tasks and notes, open apps/websites, "
+                    "control volume, search the web, and chat via local Ollama or Hugging Face "
+                    "with zero OpenAI dependency. Say 'usage' for stats or 'reset chat' to clear."
                 ),
             )
 
@@ -117,3 +135,23 @@ class LocalRouter:
                 return RouteResult(True, "math", f"The answer is {ans}.")
 
         return RouteResult(False, "llm")
+
+    @staticmethod
+    def suggest_command(query: str) -> Optional[str]:
+        """Suggest a close local command when running offline without an LLM."""
+        known = [
+            "what is the time",
+            "what is the date",
+            "list tasks",
+            "add task",
+            "list notes",
+            "open youtube",
+            "open notepad",
+            "increase volume",
+            "decrease volume",
+            "help",
+            "usage",
+            "reset chat",
+        ]
+        matches = difflib.get_close_matches(query.strip().lower(), known, n=1, cutoff=0.6)
+        return matches[0] if matches else None
