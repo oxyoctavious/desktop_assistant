@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import threading
 import time
@@ -16,9 +17,15 @@ from main import LunaAssistant
 ROOT = Path(__file__).resolve().parent
 RENDERER_DIR = ROOT / "renderer"
 URL = "http://127.0.0.1:5173/"
+VITE_ENTRY = RENDERER_DIR / "node_modules" / "vite" / "bin" / "vite.js"
 
 
 def main() -> None:
+    if not VITE_ENTRY.is_file():
+        raise SystemExit("Renderer dependencies are missing. Run 'npm.cmd install' in the renderer folder.")
+    node = shutil.which("node")
+    if not node:
+        raise SystemExit("Node.js was not found. Install Node.js, reopen PowerShell, and try again.")
     assistant = LunaAssistant()
     voice = VoiceIO()
     bridge = None
@@ -54,12 +61,16 @@ def main() -> None:
             threading.Thread(target=listen, daemon=True).start()
 
     bridge = RendererBridge(on_message=handle_event)
+    if not bridge.wait_until_ready():
+        raise SystemExit(
+            "LUNA's Python-to-renderer bridge could not start. Install project requirements with "
+            f"'{Path(sys.executable).name} -m pip install -r requirements.txt'. Details: {bridge.last_error}"
+        )
     server = subprocess.Popen(
-        ["npm.cmd", "run", "dev", "--", "--host", "127.0.0.1"],
+        [node, str(VITE_ENTRY), "--host", "127.0.0.1", "--strictPort"],
         cwd=RENDERER_DIR,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        shell=(sys.platform == "win32"),
     )
     try:
         for _ in range(80):

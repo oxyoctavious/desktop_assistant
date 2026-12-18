@@ -17,6 +17,8 @@ class RendererBridge:
         self._clients: set[Any] = set()
         self._lock = threading.Lock()
         self._server = None
+        self._ready = threading.Event()
+        self.last_error = ""
         self._thread = threading.Thread(target=self._run, name="luna-renderer-bridge", daemon=True)
         self._thread.start()
 
@@ -25,10 +27,18 @@ class RendererBridge:
             from websockets.sync.server import serve
 
             self._server = serve(self._handle_client, self.host, self.port)
+            self._ready.set()
             self._server.serve_forever()
         except Exception as exc:
-            # The desktop assistant remains usable if the optional renderer is unavailable.
             self.last_error = str(exc)
+            self._ready.set()
+
+    def wait_until_ready(self, timeout: float = 5.0) -> bool:
+        """Wait for the loopback server to bind, returning false with last_error on failure."""
+        if not self._ready.wait(timeout):
+            self.last_error = f"WebSocket server did not start within {timeout:g} seconds."
+            return False
+        return self._server is not None and not self.last_error
 
     def _handle_client(self, websocket: Any) -> None:
         with self._lock:
