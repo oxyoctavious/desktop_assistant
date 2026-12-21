@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 
 from luna.auth import AuthManager
+from luna.office import OfficeDocumentReader
 from luna.permissions import PermissionPolicy
 from luna.system_ops import SystemController
 
@@ -63,6 +64,7 @@ class ToolRegistry:
         self.system = system
         self._web_fetch = web_fetcher
         self._clipboard_reader = clipboard_reader or self._default_clipboard_reader
+        self.office_reader = OfficeDocumentReader(self.safe_files_dir)
         self.permission_policy = PermissionPolicy()
         self._init_db()
 
@@ -214,6 +216,9 @@ class ToolRegistry:
             return text[:max_chars] + "... [truncated]"
         return text or "(empty file)"
 
+    def read_office_document(self, filename: str) -> str:
+        return self.office_reader.read(filename)
+
     def read_clipboard(self, max_chars: int = 1200) -> str:
         try:
             text = self._clipboard_reader().strip()
@@ -241,6 +246,13 @@ class ToolRegistry:
 
         if lower in ("list tasks", "show tasks", "my tasks", "todos", "to-do list"):
             return self._run_permissioned("list_tasks", self.list_tasks)
+
+        office = re.match(r"^(?:inspect|read) office file\s+(.+\.(?:xlsx|docx))$", text, re.IGNORECASE)
+        if office:
+            filename = office.group(1).strip().strip('"')
+            return self._run_permissioned(
+                "read_office_document", lambda: self.read_office_document(filename), needs_synthesis=False
+            )
 
         m_add = re.match(r"^(?:add task|add todo|remind me to)\s+(.+)$", text, re.IGNORECASE)
         if m_add:
@@ -338,13 +350,35 @@ class ToolRegistry:
                 ]
             )
 
-        if any(w in lower for w in ("file", "document", "read ")):
+        office_terms = (".xlsx", ".docx", "spreadsheet", "workbook", "word document")
+        office_actions = ("inspect", "read", "summarize", "analyze", "extract")
+        is_office_request = any(term in lower for term in office_terms) and any(
+            action in lower for action in office_actions
+        )
+
+        if any(w in lower for w in ("file", "document", "read ")) and not is_office_request:
             schemas.append(
                 {
                     "type": "function",
                     "function": {
                         "name": "read_safe_file",
                         "description": "Read a text file from Luna's safe folder.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"filename": {"type": "string"}},
+                            "required": ["filename"],
+                        },
+                    },
+                }
+            )
+
+        if is_office_request:
+            schemas.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "read_office_document",
+                        "description": "Read a .xlsx or .docx from LUNA's safe files folder. This tool never edits the file.",
                         "parameters": {
                             "type": "object",
                             "properties": {"filename": {"type": "string"}},
@@ -414,6 +448,9 @@ class ToolRegistry:
             ),
             "read_safe_file": (
                 lambda: self.read_safe_file(str(arguments.get("filename", ""))), True
+            ),
+            "read_office_document": (
+                lambda: self.read_office_document(str(arguments.get("filename", ""))), True
             ),
             "web_lookup": (
                 lambda: self._web_fetch(str(arguments.get("query", ""))), True

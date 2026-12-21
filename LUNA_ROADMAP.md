@@ -92,6 +92,8 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **Phase 2 limit:** Local document search is still shared across contexts; only conversational facts, history, and cached responses are currently separated. Use `context personal`, `context work`, or `context general` to switch; `remember in personal ...` can explicitly choose a scope.
 - **Phase 2 memory controls:** Added scoped memory search and review output with stable IDs, context and source metadata. Users can edit or delete an individual memory by ID; deletion is limited to the active context plus general memories.
 - **Phase 3 in progress:** Added `ComputerAgent` as a dedicated allowlisted local application launcher. `SystemController` delegates application starts to it; a structured permissioned `open_application` tool exposes only known app names. Arbitrary executable paths and shell commands are rejected.
+- **Phase 4 in progress:** Added bounded, read-only extraction for `.xlsx` and `.docx` files placed under the configured safe files folder. XLSX returns worksheet names and a small cell preview; DOCX returns bounded paragraph text. Standard-library ZIP/XML parsing avoids new dependencies; document output is marked untrusted before LLM synthesis.
+- **Phase 4 limit:** This slice does not create or edit Office files, invoke Microsoft Office COM, read legacy `.doc`/`.xls`, or access files outside `safe_files_dir`. Creation/editing requires separate PREPARE/EXECUTE permission design.
 - **Not implemented yet:** Study flows and progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
 - **Current branch at document creation:** `dev`.
 
@@ -112,5 +114,6 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 | 2026-12-18 | Added context-aware memory search, provenance display, and edit/delete-by-ID commands. |
 | 2026-12-18 | Verified scoped memory, migration, orchestration, permissions, and existing tool tests: 23 passed. |
 | 2026-12-18 | Started the local Computer Agent with fixed application allowlisting and structured, permissioned launch calls. |
+| 2026-12-18 | Started Office automation with safe-folder read-only `.xlsx`/`.docx` extraction using Python standard library only. |
 
 When continuing work, update the milestone status, append material decisions to this log, and revise the baseline if implementation changes the verified behavior.
