@@ -36,6 +36,7 @@ DEFAULT_TOOL_PERMISSIONS: Mapping[str, ToolPermission] = {
     "add_task": ToolPermission(PermissionLevel.EXECUTE),
     "complete_task": ToolPermission(PermissionLevel.EXECUTE),
     "save_note": ToolPermission(PermissionLevel.EXECUTE),
+    "open_application": ToolPermission(PermissionLevel.EXECUTE),
 }
 
 

@@ -84,6 +84,38 @@ class LunaAssistant:
         if lower in ("what context", "show context", "current context"):
             return AssistantResponse(f"Active context: {self.memory.current_context}.")
 
+        if lower in ("list saved memories", "review memory", "show memory details"):
+            records = self.memory.list_memory_records()
+            if not records:
+                return AssistantResponse(f"No saved memories in {self.memory.current_context} context.")
+            lines = [
+                f"#{item.id} [{item.context}; source: {item.source}] {item.text}"
+                for item in records
+            ]
+            return AssistantResponse("Saved memories:\n" + "\n".join(lines))
+
+        m_search_memory = re.match(r"^(?:search|find) memory for\s+(.+)$", query, re.IGNORECASE)
+        if m_search_memory:
+            records = self.memory.search_facts(m_search_memory.group(1))
+            if not records:
+                return AssistantResponse("No matching saved memories found in this context.")
+            lines = [f"#{item.id} [{item.context}] {item.text}" for item in records]
+            return AssistantResponse("Matching memories:\n" + "\n".join(lines))
+
+        m_edit_memory = re.match(r"^edit memory\s+#?(\d+)\s*:\s*(.+)$", query, re.IGNORECASE)
+        if m_edit_memory:
+            return AssistantResponse(
+                self.memory.update_fact(int(m_edit_memory.group(1)), m_edit_memory.group(2))
+            )
+
+        m_delete_memory = re.match(r"^(?:delete|forget) memory\s+#?(\d+)$", lower)
+        if m_delete_memory:
+            memory_id = int(m_delete_memory.group(1))
+            deleted = self.memory.delete_fact(memory_id)
+            return AssistantResponse(
+                f"Deleted memory #{memory_id}." if deleted else f"Memory #{memory_id} not found in this context."
+            )
+
         if lower in ("what do you remember", "list memory", "my facts", "show memory"):
             facts = self.memory.list_facts()
             if not facts:
@@ -240,13 +272,13 @@ class LunaAssistant:
         if auth_result.handled:
             return AssistantResponse(auth_result.message)
 
-        sys_result = self.system.execute(query)
-        if sys_result.handled:
-            return AssistantResponse(sys_result.message)
-
         mem_kb = self._handle_memory_and_knowledge(query, lower)
         if mem_kb is not None:
             return mem_kb
+
+        sys_result = self.system.execute(query)
+        if sys_result.handled:
+            return AssistantResponse(sys_result.message)
 
         friday_result = self._handle_friday_commands(lower)
         if friday_result is not None:

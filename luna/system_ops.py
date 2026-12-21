@@ -8,6 +8,7 @@ import webbrowser
 from typing import Callable, Dict, Optional
 
 from luna.auth import AuthManager
+from luna.computer_agent import APPLICATION_COMMANDS, ComputerAgent
 
 
 WEB_SHORTCUTS: Dict[str, str] = {
@@ -19,12 +20,7 @@ WEB_SHORTCUTS: Dict[str, str] = {
     "whatsapp": "https://web.whatsapp.com",
 }
 
-APP_COMMANDS: Dict[str, list[str]] = {
-    "notepad": ["notepad.exe"],
-    "calculator": ["calc.exe"],
-    "vs code": ["code"],
-    "vscode": ["code"],
-}
+APP_COMMANDS = APPLICATION_COMMANDS
 
 
 @dataclass(frozen=True)
@@ -44,6 +40,7 @@ class SystemController:
         os_runner: Callable[[str], int] = os.system,
         lock_fn: Optional[Callable[[], object]] = None,
         key_presser: Optional[Callable[[str], None]] = None,
+        computer_agent: Optional[ComputerAgent] = None,
     ) -> None:
         self.auth = auth
         self._open_url = url_opener
@@ -51,6 +48,10 @@ class SystemController:
         self._os_run = os_runner
         self._lock_fn = lock_fn or self._default_lock
         self._press_key = key_presser or self._default_press_key
+        self.computer_agent = computer_agent or ComputerAgent(process_launcher=process_launcher)
+
+    def open_application(self, name: str) -> SystemResult:
+        return SystemResult(True, self.computer_agent.launch_application(name))
 
     @staticmethod
     def _default_lock() -> object:
@@ -107,10 +108,10 @@ class SystemController:
                 self._open_url(WEB_SHORTCUTS[target])
                 return SystemResult(True, f"Opening {target.title()}.")
             if target in APP_COMMANDS:
-                try:
-                    self._launch(APP_COMMANDS[target])
-                    return SystemResult(True, f"Opening {target}.")
-                except FileNotFoundError:
-                    return SystemResult(True, f"Could not find application '{target}'.")
+                return self.open_application(target)
+
+        if text in ("list supported applications", "what apps can you open"):
+            supported = ", ".join(self.computer_agent.supported_applications())
+            return SystemResult(True, f"Supported applications: {supported}.")
 
         return SystemResult(False, "")

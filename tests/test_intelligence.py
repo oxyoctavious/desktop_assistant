@@ -253,3 +253,32 @@ def test_assistant_context_commands_scope_saved_memory(tmp_path):
     personal_facts = mem.list_facts("personal")
     assert work_facts == ["the delivery date is Friday"]
     assert personal_facts == ["I prefer short explanations"]
+
+
+def test_memory_search_edit_and_delete_commands(tmp_path):
+    cfg = LunaConfig(db_path=tmp_path / "memory-controls.db", safe_files_dir=tmp_path / "notes")
+    mem = MemoryStore(cfg.db_path)
+    assistant = LunaAssistant(config=cfg, memory=mem)
+    assistant.handle_input("context personal")
+    assistant.handle_input("remember that my preferred editor is VS Code")
+    personal_id = mem.list_memory_records()[0].id
+    assistant.handle_input("context professional")
+    assistant.handle_input("remember that the release target is Friday")
+    professional_id = mem.list_memory_records()[0].id
+
+    assistant.handle_input("context personal")
+    listed = assistant.handle_input("list saved memories")
+    assert f"#{personal_id} [personal; source: explicit_user]" in listed.text
+    assert f"#{professional_id}" not in listed.text
+
+    found = assistant.handle_input("search memory for editor")
+    assert f"#{personal_id}" in found.text and "VS Code" in found.text
+    edited = assistant.handle_input(f"edit memory #{personal_id}: my preferred editor is VS Code Insiders")
+    assert "Updated memory" in edited.text
+    assert "VS Code Insiders" in assistant.handle_input("list saved memories").text
+
+    denied_scope = assistant.handle_input(f"delete memory #{professional_id}")
+    assert "not found in this context" in denied_scope.text
+    deleted = assistant.handle_input(f"forget memory #{personal_id}")
+    assert "Deleted memory" in deleted.text
+    assert mem.list_memory_records() == []

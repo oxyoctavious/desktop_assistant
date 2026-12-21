@@ -370,6 +370,30 @@ class ToolRegistry:
                 }
             )
 
+        app_names = ("notepad", "calculator", "vs code", "vscode", "file explorer")
+        if any(w in lower for w in ("open", "launch", "start")) and any(
+            app in lower for app in app_names
+        ):
+            schemas.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "open_application",
+                        "description": "Open one application from LUNA's fixed local allowlist.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "application": {
+                                    "type": "string",
+                                    "enum": ["notepad", "calculator", "vs code", "file explorer"],
+                                }
+                            },
+                            "required": ["application"],
+                        },
+                    },
+                }
+            )
+
         return schemas
 
     def execute_tool_call(self, name: str, arguments: Dict[str, Any]) -> ToolResult:
@@ -393,6 +417,12 @@ class ToolRegistry:
             ),
             "web_lookup": (
                 lambda: self._web_fetch(str(arguments.get("query", ""))), True
+            ),
+            "open_application": (
+                lambda: self.system.open_application(
+                    str(arguments.get("application", ""))
+                ).message,
+                False,
             ),
         }
         action = actions.get(name)

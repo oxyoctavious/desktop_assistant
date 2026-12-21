@@ -90,6 +90,8 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **Phase 1 orchestration:** Extracted provider/tool coordination into `luna/orchestrator.py`. Tool arguments are validated before dispatch, tool calls remain capped at two, and a denied or failed tool stops the current plan. Results needing interpretation are synthesized in a bounded follow-up call.
 - **Phase 2 in progress:** Memory now has persisted `general`, `personal`, and `professional` contexts. Explicit context commands scope saved facts, recent conversation turns, retrieval, and response cache; legacy facts/cache rows are migrated into `general` without deletion.
 - **Phase 2 limit:** Local document search is still shared across contexts; only conversational facts, history, and cached responses are currently separated. Use `context personal`, `context work`, or `context general` to switch; `remember in personal ...` can explicitly choose a scope.
+- **Phase 2 memory controls:** Added scoped memory search and review output with stable IDs, context and source metadata. Users can edit or delete an individual memory by ID; deletion is limited to the active context plus general memories.
+- **Phase 3 in progress:** Added `ComputerAgent` as a dedicated allowlisted local application launcher. `SystemController` delegates application starts to it; a structured permissioned `open_application` tool exposes only known app names. Arbitrary executable paths and shell commands are rejected.
 - **Not implemented yet:** Study flows and progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
 - **Current branch at document creation:** `dev`.
 
@@ -107,5 +109,8 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 | 2026-12-18 | Started Phase 1 with typed tool permissions, deny-by-default unknown-tool handling, and metadata-only audit rows. Full suite: 26 passed; one legacy test could not initialize the default ignored app database because this checkout is read-only in the current environment. |
 | 2026-12-18 | Extracted bounded AI tool orchestration from `main.py`, including argument validation, stop-on-denial/failure, and focused orchestration tests. |
 | 2026-12-18 | Added explicit personal/professional/general memory contexts, context-aware history/cache/fact retrieval, and additive migration of existing records. |
+| 2026-12-18 | Added context-aware memory search, provenance display, and edit/delete-by-ID commands. |
+| 2026-12-18 | Verified scoped memory, migration, orchestration, permissions, and existing tool tests: 23 passed. |
+| 2026-12-18 | Started the local Computer Agent with fixed application allowlisting and structured, permissioned launch calls. |
 
 When continuing work, update the milestone status, append material decisions to this log, and revise the baseline if implementation changes the verified behavior.

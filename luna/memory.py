@@ -18,6 +18,15 @@ class UsageSummary:
     llm_calls: int
 
 
+@dataclass(frozen=True)
+class MemoryFact:
+    id: int
+    text: str
+    context: str
+    source: str
+    updated_at: float
+
+
 class MemoryStore:
     """Stores bounded conversation turns, cached AI replies, and token metrics."""
 
@@ -334,6 +343,62 @@ class MemoryStore:
                 (scope,),
             ).fetchall()
         return [r[0] for r in rows]
+
+    def list_memory_records(self, context: Optional[str] = None) -> List[MemoryFact]:
+        scope = self._normalize_context(context or self.current_context)
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT id, fact_text, context, source, updated_at FROM facts
+                   WHERE context = 'general' OR context = ?
+                   ORDER BY updated_at DESC, id DESC""",
+                (scope,),
+            ).fetchall()
+        return [MemoryFact(int(row[0]), row[1], row[2], row[3], float(row[4])) for row in rows]
+
+    def search_facts(self, query: str, limit: int = 5) -> List[MemoryFact]:
+        query_keywords = self._extract_keywords(query)
+        records = self.list_memory_records()
+        if not query_keywords:
+            return records[:limit]
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT id, keywords FROM facts
+                   WHERE context = 'general' OR context = ?""",
+                (self.current_context,),
+            ).fetchall()
+        scores = {
+            int(row[0]): len(query_keywords & set((row[1] or "").split()))
+            for row in rows
+        }
+        matches = [record for record in records if scores.get(record.id, 0) > 0]
+        matches.sort(key=lambda record: (-scores[record.id], -record.updated_at, -record.id))
+        return matches[:limit]
+
+    def update_fact(self, fact_id: int, fact_text: str) -> str:
+        clean = " ".join(fact_text.strip().split())
+        if not clean:
+            return "Please specify the updated memory text."
+        keywords = " ".join(sorted(self._extract_keywords(clean)))
+        with self._connect() as conn:
+            row = conn.execute("SELECT context FROM facts WHERE id = ?", (fact_id,)).fetchone()
+            if not row:
+                return f"Memory #{fact_id} not found."
+            try:
+                conn.execute(
+                    "UPDATE facts SET fact_text = ?, keywords = ?, updated_at = ? WHERE id = ?",
+                    (clean, keywords, time.time(), fact_id),
+                )
+            except sqlite3.IntegrityError:
+                return "That exact memory already exists in this context."
+        return f"Updated memory #{fact_id}."
+
+    def delete_fact(self, fact_id: int) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM facts WHERE id = ? AND (context = 'general' OR context = ?)",
+                (fact_id, self.current_context),
+            )
+            return cur.rowcount > 0
 
     def forget_fact(self, keyword: str, context: Optional[str] = None) -> int:
         scope = self._normalize_context(context or self.current_context)
