@@ -3,35 +3,268 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LUNA · Avatar</title>
+    <title>LUNA · Intelligence Field</title>
     <style>
-      :root { color-scheme: dark; font-family: Inter, "Segoe UI", sans-serif; }
+      :root {
+        color-scheme: dark;
+        font-family: Inter, "Segoe UI", sans-serif;
+        --mint: #78f0c2;
+        --cyan: #79dff2;
+        --ink: #e7f5f2;
+        --panel: rgba(5, 14, 17, .78);
+      }
       * { box-sizing: border-box; }
-      body { margin: 0; min-height: 100vh; overflow: hidden; color: #e7f5ff; background: radial-gradient(ellipse at 50% 44%, #12384b 0%, #071522 42%, #02050b 100%); }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        overflow: hidden;
+        color: var(--ink);
+        background:
+          radial-gradient(ellipse at 50% 45%, rgba(29, 89, 72, .24), transparent 34%),
+          radial-gradient(ellipse at 50% 52%, #0b1715 0%, #050a0b 48%, #020405 100%);
+      }
+      body::before {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        content: "";
+        opacity: .16;
+        background-image:
+          linear-gradient(rgba(121, 218, 192, .06) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(121, 218, 192, .06) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: radial-gradient(ellipse at center, #000 10%, transparent 76%);
+      }
       #stage { position: fixed; inset: 0; }
       canvas { display: block; }
-      .hud { position: fixed; z-index: 2; left: 34px; right: 34px; top: 26px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; text-transform: uppercase; letter-spacing: .2em; font-size: 12px; color: #92b7ca; }
-      .brand { color: #d8f5ff; font-weight: 700; }
-      .state { color: #69e7ff; padding: 9px 15px; border: 1px solid #3ccde64a; background: #07202dbb; box-shadow: 0 0 28px #05b9db26, inset 0 0 20px #22badd12; }
-      .caption { position: fixed; z-index: 2; left: 12%; right: 12%; bottom: 150px; max-height: 18vh; overflow: auto; text-align: center; color: #d5f4ff; font-size: clamp(15px, 1.8vw, 19px); line-height: 1.45; text-shadow: 0 0 22px #1b9bb8; }
-      .work-actions { position: fixed; z-index: 3; left: 50%; bottom: 88px; transform: translateX(-50%); display: flex; justify-content: center; gap: 8px; width: min(720px, 86vw); overflow-x: auto; scrollbar-width: none; }
-      .work-actions button { flex: 0 0 auto; padding: 8px 13px; border: 1px solid #3a94a955; border-radius: 999px; color: #b6e7f3; background: #081a28c9; font: 11px "Segoe UI", sans-serif; cursor: pointer; backdrop-filter: blur(12px); }
-      .work-actions button:hover { border-color: #55d9ef; color: #e4fbff; background: #0d3042; }
-      .controls { position: fixed; z-index: 3; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; gap: 10px; width: min(720px, 82vw); padding: 8px; border: 1px solid #2c617955; border-radius: 18px; background: #071421df; box-shadow: 0 12px 48px #0009, 0 0 36px #12b9d214; backdrop-filter: blur(16px); }
-      .controls input { min-width: 0; flex: 1; padding: 13px 16px; color: #e4f8ff; border: 1px solid #3ca4bd66; border-radius: 11px; background: #071421ef; outline: none; font: 14px "Segoe UI", sans-serif; }
-      .controls button { padding: 0 18px; border: 1px solid #36d3ee88; border-radius: 11px; color: #07121a; background: #57dff4; font: 700 12px Consolas, monospace; cursor: pointer; }
-      .controls button.secondary { color: #a9efff; background: #082232; }
-      .controls input:focus { border-color: #5ce8ff; box-shadow: 0 0 20px #24c9e533; }
-      .connection { position: fixed; right: 34px; top: 34px; width: 9px; height: 9px; border-radius: 50%; background: #e9a44f; box-shadow: 0 0 14px currentColor; color: #e9a44f; font-size: 0; }
-      #error { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); z-index: 5; max-width: min(600px, 86vw); color: #ffc18e; text-align: center; font: 12px "Segoe UI", sans-serif; }
-      @media (max-width: 620px) { .hud { left: 18px; right: 18px; top: 16px; } .controls { width: calc(100vw - 24px); bottom: 12px; gap: 6px; } .controls button { padding: 0 12px; } .work-actions { bottom: 76px; justify-content: flex-start; } .caption { bottom: 130px; left: 6%; right: 6%; } }
+      .hud {
+        position: fixed;
+        z-index: 3;
+        top: 24px;
+        left: 34px;
+        right: 34px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        pointer-events: none;
+      }
+      .brand-lockup { display: flex; align-items: center; gap: 13px; }
+      .brand-mark {
+        position: relative;
+        width: 38px;
+        height: 38px;
+        border: 1px solid rgba(120, 240, 194, .48);
+        border-radius: 50%;
+        box-shadow: 0 0 24px rgba(79, 231, 179, .18), inset 0 0 16px rgba(79, 231, 179, .12);
+      }
+      .brand-mark::before, .brand-mark::after {
+        position: absolute;
+        inset: 6px;
+        border: 1px solid rgba(120, 240, 194, .65);
+        border-radius: 50%;
+        content: "";
+      }
+      .brand-mark::after {
+        inset: 14px;
+        border: 0;
+        background: var(--mint);
+        box-shadow: 0 0 12px var(--mint);
+      }
+      .brand-copy { display: grid; gap: 4px; }
+      .brand {
+        color: #e9fff7;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: .24em;
+        text-transform: uppercase;
+      }
+      .brand-subtitle {
+        color: rgba(174, 207, 197, .58);
+        font: 9px "Segoe UI", sans-serif;
+        letter-spacing: .2em;
+      }
+      .header-status { display: flex; align-items: center; gap: 10px; }
+      .state, .connection {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 34px;
+        padding: 0 12px;
+        border: 1px solid rgba(112, 221, 193, .24);
+        border-radius: 999px;
+        background: rgba(6, 18, 19, .74);
+        color: var(--mint);
+        font: 700 9px Consolas, monospace;
+        letter-spacing: .15em;
+        text-transform: uppercase;
+        backdrop-filter: blur(12px);
+      }
+      .state::before, .connection::before {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 10px currentColor;
+        content: "";
+      }
+      .state[data-state="listening"] { color: #75ffb5; border-color: rgba(117, 255, 181, .48); }
+      .state[data-state="thinking"] { color: #e695ee; border-color: rgba(230, 149, 238, .48); }
+      .state[data-state="speaking"] { color: var(--cyan); border-color: rgba(121, 223, 242, .48); }
+      .state[data-state="alert"] { color: #ffb978; border-color: rgba(255, 185, 120, .48); }
+      .caption {
+        position: fixed;
+        z-index: 2;
+        left: 50%;
+        bottom: 154px;
+        width: min(440px, 72vw);
+        max-height: 18vh;
+        padding: 12px 22px;
+        overflow: auto;
+        transform: translateX(-50%);
+        border: 1px solid rgba(117, 230, 193, .16);
+        border-left: 2px solid rgba(117, 230, 193, .52);
+        border-radius: 12px;
+        background: linear-gradient(100deg, rgba(4, 12, 14, .74), rgba(4, 12, 14, .3));
+        color: #dcf8ef;
+        font-size: clamp(14px, 1.5vw, 17px);
+        line-height: 1.5;
+        text-align: center;
+        text-shadow: 0 0 22px rgba(65, 220, 174, .38);
+        backdrop-filter: blur(12px);
+      }
+      .work-actions {
+        position: fixed;
+        z-index: 3;
+        left: 50%;
+        bottom: 88px;
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        width: min(720px, 86vw);
+        overflow-x: auto;
+        transform: translateX(-50%);
+        scrollbar-width: none;
+      }
+      .work-actions button {
+        flex: 0 0 auto;
+        padding: 9px 15px;
+        border: 1px solid rgba(110, 211, 183, .2);
+        border-radius: 999px;
+        background: rgba(7, 19, 20, .84);
+        color: #b8d7ce;
+        font: 11px "Segoe UI", sans-serif;
+        cursor: pointer;
+        backdrop-filter: blur(12px);
+        transition: border-color .2s, color .2s, background .2s, transform .2s;
+      }
+      .work-actions button:hover {
+        transform: translateY(-2px);
+        border-color: rgba(120, 240, 194, .65);
+        background: rgba(12, 39, 32, .94);
+        color: #e8fff6;
+      }
+      .controls {
+        position: fixed;
+        z-index: 3;
+        left: 50%;
+        bottom: 24px;
+        display: flex;
+        gap: 9px;
+        width: min(720px, 82vw);
+        padding: 8px;
+        transform: translateX(-50%);
+        border: 1px solid rgba(117, 230, 193, .26);
+        border-radius: 17px;
+        background: var(--panel);
+        box-shadow: 0 18px 60px rgba(0, 0, 0, .56), 0 0 38px rgba(54, 206, 156, .1);
+        backdrop-filter: blur(18px);
+      }
+      .controls input {
+        min-width: 0;
+        flex: 1;
+        padding: 13px 16px;
+        outline: none;
+        border: 1px solid rgba(110, 211, 183, .14);
+        border-radius: 10px;
+        background: rgba(3, 10, 12, .8);
+        color: #e4f8f2;
+        font: 14px "Segoe UI", sans-serif;
+      }
+      .controls input::placeholder { color: rgba(174, 207, 197, .48); }
+      .controls input:focus {
+        border-color: rgba(120, 240, 194, .64);
+        box-shadow: 0 0 20px rgba(54, 206, 156, .14);
+      }
+      .controls button {
+        padding: 0 18px;
+        border: 1px solid rgba(120, 240, 194, .72);
+        border-radius: 10px;
+        background: linear-gradient(135deg, #9cf7d2, #53dcae);
+        color: #062018;
+        font: 700 11px Consolas, monospace;
+        letter-spacing: .08em;
+        cursor: pointer;
+        transition: filter .2s, transform .2s;
+      }
+      .controls button:hover { transform: translateY(-1px); filter: brightness(1.1); }
+      .controls button.secondary {
+        border-color: rgba(120, 240, 194, .28);
+        background: rgba(14, 39, 33, .92);
+        color: #9af4ce;
+      }
+      .connection { color: #e9a44f; }
+      #error {
+        position: fixed;
+        z-index: 5;
+        top: 82px;
+        left: 50%;
+        max-width: min(600px, 86vw);
+        transform: translateX(-50%);
+        color: #ffc18e;
+        font: 12px "Segoe UI", sans-serif;
+        text-align: center;
+      }
+      @media (max-width: 620px) {
+        .hud { top: 14px; left: 14px; right: 14px; }
+        .brand-lockup { gap: 9px; }
+        .brand-mark { width: 30px; height: 30px; }
+        .brand-mark::before { inset: 5px; }
+        .brand-mark::after { inset: 11px; }
+        .brand { font-size: 10px; letter-spacing: .16em; }
+        .brand-subtitle { font-size: 7px; letter-spacing: .12em; }
+        .header-status { gap: 5px; }
+        .state, .connection { min-height: 29px; gap: 5px; padding: 0 8px; font-size: 8px; letter-spacing: .08em; }
+        .caption { bottom: 130px; width: 90vw; padding: 9px 14px; }
+        .work-actions { bottom: 76px; justify-content: flex-start; width: calc(100vw - 24px); }
+        .work-actions button { padding: 8px 12px; }
+        .controls { bottom: 12px; gap: 6px; width: calc(100vw - 24px); }
+        .controls input { padding: 12px 10px; font-size: 13px; }
+        .controls button { padding: 0 12px; }
+      }
+      @media (max-width: 390px) {
+        .connection { font-size: 0; }
+        .connection::before { width: 7px; height: 7px; }
+        .brand-subtitle { display: none; }
+      }
     </style>
   </head>
   <body>
     <div id="stage"></div>
-    <header class="hud"><span class="brand">LUNA // Synthetic Interface</span><span class="state" id="state">IDLE</span></header>
-    <div class="connection" id="connection" aria-label="Backend connection status">CONNECTING</div>
-    <div class="caption" id="caption">Ready when you are.</div>
+    <header class="hud">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-copy">
+          <span class="brand">LUNA // Intelligence Field</span>
+          <span class="brand-subtitle">PERSONAL AI SYSTEM · LIVE</span>
+        </span>
+      </div>
+      <div class="header-status">
+        <div class="connection" id="connection" aria-label="Backend connection status">CONNECTING</div>
+        <span class="state" id="state" data-state="idle">IDLE</span>
+      </div>
+    </header>
+    <div class="caption" id="caption" aria-live="polite">Ready when you are.</div>
     <nav class="work-actions" aria-label="Daily work shortcuts">
       <button type="button" data-query="daily plan">Daily plan</button>
       <button type="button" data-query="list tasks">Tasks</button>

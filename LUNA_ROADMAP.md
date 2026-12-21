@@ -11,8 +11,8 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **Backend:** Python `LunaAssistant` in `main.py` coordinates authentication, deterministic local commands, SQLite-backed memory, tasks and notes, timers, telemetry, local knowledge search, tools, and AI-provider calls.
 - **Providers:** `LunaBrain` supports Ollama, Hugging Face, Gemini, optional OpenAI, and an offline fallback. Auto mode prefers Ollama, then Hugging Face, then Gemini.
 - **Voice:** `luna/voice.py` provides microphone capture through SpeechRecognition/Google recognition and queued speech through Windows SAPI with a `pyttsx3` fallback. Recognition uses ambient-noise calibration and a 12-second phrase limit.
-- **3D interface:** `renderer/` uses Three.js and `@pixiv/three-vrm`; `renderer_app.py` starts Vite and the Python service. A local WebSocket bridge carries UI events and commands. The browser UI supports typed queries and microphone requests.
-- **Avatar:** `renderer/src/main.js` loads the Optimus GLB by default from `renderer/public/models/transformers_5_optimus_prime.glb`, hides its separate side weapon meshes, and frames the upper body. The model has no skeleton or embedded animation clips, so current motion is whole-model movement; facial animation and lip sync are not available from this asset as supplied.
+- **3D interface:** `renderer/` uses Three.js; `renderer_app.py` starts Vite and the Python service. A local WebSocket bridge carries UI events and commands. The browser UI supports typed queries and microphone requests.
+- **Word-cloud interface:** `renderer/src/sphere_wordcloud.js` renders the primary interface as a rotating, labeled node-link sphere with a surrounding particle field. Assistant replies trigger an outward pulse; particles move away from the pointer and nearby labels brighten. Rotation and glow react to assistant state, and reduced-motion preferences slow the animation.
 - **Legacy UI:** `Gui.py` remains as a Tkinter fallback. The browser-based Three.js UI is the intended primary interface.
 - **Persistence and sources:** SQLite stores chat/memory/tasks/notes; local knowledge search indexes files in the configured notes folder. Existing web lookup uses DuckDuckGo Instant Answer.
 - **Known limits:** The 3D renderer is a browser surface rather than a native embedded window. Some dependency and platform behavior is environment-dependent. Do not claim an integration or runtime behavior works until exercised end to end.
@@ -32,7 +32,7 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 ### 0. Stabilize the primary 3D application
 
 - Make the browser UI the normal launch path and retain Tkinter as a fallback during transition.
-- Verify app startup, backend connection, text request/response, microphone capture, TTS, timer alerts, avatar loading, and graceful shutdown together.
+- Verify app startup, backend connection, text request/response, microphone capture, TTS, timer alerts, word-cloud rendering, and graceful shutdown together.
 - Improve startup/dependency errors so missing Python or Node packages produce actionable messages.
 - Keep the user-provided GLB local unless repository publication is explicitly approved; avoid accidental model changes or duplicate large copies.
 
@@ -81,9 +81,9 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 
 ## Current project status
 
-- **Complete in code:** Existing Python assistant features; Three.js renderer prototype; Python/browser WebSocket bridge; basic text and microphone controls; default GLB path and upper-body framing; local TTS/voice recognition foundations.
-- **Milestone 0 in progress:** Added a Windows start guide and tightened startup diagnostics. The current inspected virtual environment has Vite and the default GLB, but lacks the Python `websockets` dependency; microphone/TTS and full query flow are not yet verified end to end.
-- **Needs end-to-end verification:** Install project requirements in the launch environment; start primary launcher; verify text query round trip, voice/TTS on the target PC, automatic default-model load, and clean shutdown.
+- **Complete in code:** Existing Python assistant features; Three.js word-cloud renderer; Python/browser WebSocket bridge; basic text and microphone controls; local TTS/voice recognition foundations.
+- **Milestone 0 in progress:** Added a Windows start guide and tightened startup diagnostics. The current inspected virtual environment has Vite; microphone/TTS and full query flow are not yet verified end to end.
+- **Needs end-to-end verification:** Install project requirements in the launch environment; start primary launcher; verify text query round trip, voice/TTS on the target PC, animated word-cloud states, and clean shutdown.
 - **Milestone 1 in progress:** Added compact 3D work shortcuts for daily plan, tasks, notes, and clipboard summary. Added natural “daily plan” aliases that reuse the existing briefing handler.
 - **Phase 1 in progress:** Added explicit READ/PREPARE/EXECUTE/RESTRICTED permission types and a deny-by-default model-tool dispatch policy. Known task/note writes are tagged EXECUTE; unknown and restricted tool names are blocked. Model-tool attempts are logged to SQLite by tool name, permission level, outcome, and timestamp; arguments/content are not stored.
 - **Phase 1 limit:** This first policy covers `ToolRegistry` direct matches and model tool dispatch; existing `SystemController` actions still use their current PIN checks and are not yet represented in the new permission/audit interface. There is not yet a UI confirmation flow for future sensitive integrations.
@@ -115,5 +115,7 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 | 2026-12-18 | Verified scoped memory, migration, orchestration, permissions, and existing tool tests: 23 passed. |
 | 2026-12-18 | Started the local Computer Agent with fixed application allowlisting and structured, permissioned launch calls. |
 | 2026-12-18 | Started Office automation with safe-folder read-only `.xlsx`/`.docx` extraction using Python standard library only. |
+| 2026-12-21 | Replaced the browser avatar scene with a continuously rotating, assistant-state-reactive word-cloud sphere; retained the existing text, microphone, and backend bridge. |
+| 2026-12-21 | Added pointer-reactive particles, cursor highlighting, and a response pulse to the 3D word-cloud interface. |
 
 When continuing work, update the milestone status, append material decisions to this log, and revise the baseline if implementation changes the verified behavior.

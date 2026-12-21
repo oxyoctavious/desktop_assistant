@@ -12,7 +12,7 @@ npm.cmd install
 cd ..
 ```
 
-If `.venv` already exists, skip its creation. The Optimus avatar is bundled at `renderer\public\models\transformers_5_optimus_prime.glb` and loads automatically.
+If `.venv` already exists, skip its creation. The browser interface displays a continuously rotating word-cloud sphere with particles that react to LUNA's replies and your pointer. The older model assets remain in `renderer\public\models\` but are not used by this interface.
 
 ## Start LUNA
 
