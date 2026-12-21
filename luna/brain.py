@@ -113,11 +113,16 @@ class LunaBrain:
         system_prompt: Optional[str] = None,
     ) -> tuple[List[Dict[str, str]], bool]:
         base_prompt = system_prompt or COMPACT_SYSTEM_PROMPT
-        recalled = self.memory.recall_facts(query, limit=3)
+        active_context = self.memory.current_context
+        recalled = self.memory.recall_facts(query, limit=3, context=active_context)
         if recalled:
             sys_content = f"{base_prompt} Known user facts: {'; '.join(recalled)}."
+            if active_context != "general":
+                sys_content += f" Active user context: {active_context}."
         else:
             sys_content = base_prompt
+            if active_context != "general":
+                sys_content += f" Active user context: {active_context}."
 
         messages: List[Dict[str, str]] = [{"role": "system", "content": sys_content}]
         messages.extend(self.memory.get_recent_messages())

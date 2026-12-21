@@ -38,13 +38,16 @@ class MemoryStore:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     role TEXT NOT NULL,
                     content TEXT NOT NULL,
+                    context TEXT NOT NULL DEFAULT 'general',
                     created_at REAL NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS response_cache (
-                    query_hash TEXT PRIMARY KEY,
+                    query_hash TEXT NOT NULL,
                     normalized_query TEXT NOT NULL,
                     response_text TEXT NOT NULL,
-                    created_at REAL NOT NULL
+                    created_at REAL NOT NULL,
+                    context TEXT NOT NULL DEFAULT 'general',
+                    PRIMARY KEY(query_hash, context)
                 );
                 CREATE TABLE IF NOT EXISTS usage_stats (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -57,12 +60,67 @@ class MemoryStore:
                 );
                 CREATE TABLE IF NOT EXISTS facts (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    fact_text TEXT NOT NULL UNIQUE,
+                    fact_text TEXT NOT NULL,
                     keywords TEXT NOT NULL,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    context TEXT NOT NULL DEFAULT 'general',
+                    source TEXT NOT NULL DEFAULT 'explicit_user',
+                    UNIQUE(fact_text, context)
+                );
+                CREATE TABLE IF NOT EXISTS app_settings (
+                    setting_key TEXT PRIMARY KEY,
+                    setting_value TEXT NOT NULL
                 );
                 """
             )
+            message_columns = {row[1] for row in conn.execute("PRAGMA table_info(messages)")}
+            if "context" not in message_columns:
+                conn.execute("ALTER TABLE messages ADD COLUMN context TEXT NOT NULL DEFAULT 'general'")
+
+            cache_columns = {row[1] for row in conn.execute("PRAGMA table_info(response_cache)")}
+            if "context" not in cache_columns:
+                conn.execute("ALTER TABLE response_cache RENAME TO response_cache_legacy")
+                conn.execute(
+                    """CREATE TABLE response_cache (
+                        query_hash TEXT NOT NULL,
+                        normalized_query TEXT NOT NULL,
+                        response_text TEXT NOT NULL,
+                        created_at REAL NOT NULL,
+                        context TEXT NOT NULL DEFAULT 'general',
+                        PRIMARY KEY(query_hash, context)
+                    )"""
+                )
+                conn.execute(
+                    """INSERT INTO response_cache
+                       (query_hash, normalized_query, response_text, created_at, context)
+                       SELECT query_hash, normalized_query, response_text, created_at, 'general'
+                       FROM response_cache_legacy"""
+                )
+                conn.execute("DROP TABLE response_cache_legacy")
+
+            fact_columns = {row[1] for row in conn.execute("PRAGMA table_info(facts)")}
+            # Upgrade the old globally-unique fact table without discarding user facts.
+            if "context" not in fact_columns:
+                conn.execute("ALTER TABLE facts RENAME TO facts_legacy")
+                conn.execute(
+                    """CREATE TABLE facts (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        fact_text TEXT NOT NULL,
+                        keywords TEXT NOT NULL,
+                        updated_at REAL NOT NULL,
+                        context TEXT NOT NULL DEFAULT 'general',
+                        source TEXT NOT NULL DEFAULT 'explicit_user',
+                        UNIQUE(fact_text, context)
+                    )"""
+                )
+                conn.execute(
+                    """INSERT INTO facts (id, fact_text, keywords, updated_at, context, source)
+                       SELECT id, fact_text, keywords, updated_at, 'general', 'explicit_user'
+                       FROM facts_legacy"""
+                )
+                conn.execute("DROP TABLE facts_legacy")
+            elif "source" not in fact_columns:
+                conn.execute("ALTER TABLE facts ADD COLUMN source TEXT NOT NULL DEFAULT 'explicit_user'")
 
     @staticmethod
     def normalize_query(query: str) -> str:
@@ -74,14 +132,15 @@ class MemoryStore:
 
     def add_turn(self, user_text: str, assistant_text: str) -> None:
         now = time.time()
+        context = self.current_context
         with self._connect() as conn:
             conn.execute(
-                "INSERT INTO messages (role, content, created_at) VALUES (?, ?, ?)",
-                ("user", user_text, now),
+                "INSERT INTO messages (role, content, context, created_at) VALUES (?, ?, ?, ?)",
+                ("user", user_text, context, now),
             )
             conn.execute(
-                "INSERT INTO messages (role, content, created_at) VALUES (?, ?, ?)",
-                ("assistant", assistant_text, now),
+                "INSERT INTO messages (role, content, context, created_at) VALUES (?, ?, ?, ?)",
+                ("assistant", assistant_text, context, now),
             )
             # Prune old rows beyond 2 * max_history_turns messages to keep DB small
             keep_count = max(2, self.max_history_turns * 2)
@@ -97,14 +156,17 @@ class MemoryStore:
 
     def get_recent_messages(self) -> List[Dict[str, str]]:
         keep_count = max(2, self.max_history_turns * 2)
+        context = self.current_context
         with self._connect() as conn:
             rows = conn.execute(
                 """
                 SELECT role, content FROM (
-                    SELECT id, role, content FROM messages ORDER BY id DESC LIMIT ?
+                    SELECT id, role, content FROM messages
+                    WHERE context = 'general' OR context = ?
+                    ORDER BY id DESC LIMIT ?
                 ) sub ORDER BY id ASC
                 """,
-                (keep_count,),
+                (context, keep_count),
             ).fetchall()
         return [{"role": role, "content": content} for role, content in rows]
 
@@ -114,26 +176,29 @@ class MemoryStore:
 
     def get_cached_response(self, query: str) -> Optional[str]:
         q_hash = self._hash_query(query)
+        context = self.current_context
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT response_text FROM response_cache WHERE query_hash = ?",
-                (q_hash,),
+                "SELECT response_text FROM response_cache WHERE query_hash = ? AND context = ?",
+                (q_hash, context),
             ).fetchone()
         return row[0] if row else None
 
     def cache_response(self, query: str, response_text: str) -> None:
         norm = self.normalize_query(query)
         q_hash = self._hash_query(query)
+        context = self.current_context
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO response_cache (query_hash, normalized_query, response_text, created_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(query_hash) DO UPDATE SET
+                INSERT INTO response_cache
+                    (query_hash, normalized_query, response_text, created_at, context)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(query_hash, context) DO UPDATE SET
                     response_text = excluded.response_text,
                     created_at = excluded.created_at
                 """,
-                (q_hash, norm, response_text, time.time()),
+                (q_hash, norm, response_text, time.time(), context),
             )
 
     def record_usage(
@@ -177,6 +242,37 @@ class MemoryStore:
 
     # --- Long-Term Fact Memory ---
 
+    CONTEXTS = {"general", "personal", "professional"}
+
+    @classmethod
+    def _normalize_context(cls, context: Optional[str]) -> str:
+        scope = (context or "general").strip().lower()
+        if scope == "work":
+            scope = "professional"
+        return scope if scope in cls.CONTEXTS else "general"
+
+    @property
+    def current_context(self) -> str:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT setting_value FROM app_settings WHERE setting_key = 'active_context'"
+            ).fetchone()
+        value = row[0] if row else "general"
+        return value if value in self.CONTEXTS else "general"
+
+    def set_context(self, context: str) -> bool:
+        raw = context.strip().lower()
+        clean = self._normalize_context(raw)
+        if raw not in self.CONTEXTS and raw != "work":
+            return False
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO app_settings (setting_key, setting_value) VALUES ('active_context', ?)
+                   ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value""",
+                (clean,),
+            )
+        return True
+
     @staticmethod
     def _extract_keywords(text: str) -> set[str]:
         stop = {
@@ -187,28 +283,33 @@ class MemoryStore:
         tokens = set(re.findall(r"[a-z0-9]+", text.lower()))
         return {t for t in tokens if len(t) > 1 and t not in stop}
 
-    def save_fact(self, fact_text: str) -> str:
+    def save_fact(self, fact_text: str, context: Optional[str] = None, source: str = "explicit_user") -> str:
         clean = " ".join(fact_text.strip().split())
         if not clean:
             return "Please specify something to remember."
+        scope = self._normalize_context(context or self.current_context)
         kw = " ".join(sorted(self._extract_keywords(clean)))
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO facts (fact_text, keywords, updated_at) VALUES (?, ?, ?)
-                ON CONFLICT(fact_text) DO UPDATE SET
+                INSERT INTO facts (fact_text, keywords, updated_at, context, source) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(fact_text, context) DO UPDATE SET
                     keywords = excluded.keywords,
-                    updated_at = excluded.updated_at
+                    updated_at = excluded.updated_at,
+                    source = excluded.source
                 """,
-                (clean, kw, time.time()),
+                (clean, kw, time.time(), scope, source),
             )
-        return f"Remembered: {clean}"
+        return f"Remembered: {clean}" if scope == "general" else f"Remembered ({scope}): {clean}"
 
-    def recall_facts(self, query: str, limit: int = 3) -> List[str]:
+    def recall_facts(self, query: str, limit: int = 3, context: Optional[str] = None) -> List[str]:
         q_kw = self._extract_keywords(query)
+        scope = self._normalize_context(context or self.current_context)
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT fact_text, keywords FROM facts ORDER BY updated_at DESC"
+                """SELECT fact_text, keywords FROM facts
+                   WHERE context = 'general' OR context = ? ORDER BY updated_at DESC""",
+                (scope,),
             ).fetchall()
         if not rows:
             return []
@@ -224,13 +325,22 @@ class MemoryStore:
         scored.sort(key=lambda item: item[0], reverse=True)
         return [item[1] for item in scored[:limit]]
 
-    def list_facts(self) -> List[str]:
+    def list_facts(self, context: Optional[str] = None) -> List[str]:
+        scope = self._normalize_context(context or self.current_context)
         with self._connect() as conn:
-            rows = conn.execute("SELECT fact_text FROM facts ORDER BY updated_at DESC").fetchall()
+            rows = conn.execute(
+                """SELECT fact_text FROM facts
+                   WHERE context = 'general' OR context = ? ORDER BY updated_at DESC""",
+                (scope,),
+            ).fetchall()
         return [r[0] for r in rows]
 
-    def forget_fact(self, keyword: str) -> int:
+    def forget_fact(self, keyword: str, context: Optional[str] = None) -> int:
+        scope = self._normalize_context(context or self.current_context)
         needle = f"%{keyword.strip().lower()}%"
         with self._connect() as conn:
-            cur = conn.execute("DELETE FROM facts WHERE LOWER(fact_text) LIKE ?", (needle,))
+            cur = conn.execute(
+                "DELETE FROM facts WHERE LOWER(fact_text) LIKE ? AND (context = 'general' OR context = ?)",
+                (needle, scope),
+            )
             return int(cur.rowcount or 0)

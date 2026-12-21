@@ -75,19 +75,49 @@ class LunaAssistant:
 
     def _handle_memory_and_knowledge(self, query: str, lower: str) -> Optional[AssistantResponse]:
         # Long-term fact memory (0 tokens)
+        m_context = re.match(r"^(?:context|switch context to)\s+(general|personal|professional|work)$", lower)
+        if m_context:
+            target = "professional" if m_context.group(1) == "work" else m_context.group(1)
+            self.memory.set_context(target)
+            return AssistantResponse(f"Active context set to {target}.")
+
+        if lower in ("what context", "show context", "current context"):
+            return AssistantResponse(f"Active context: {self.memory.current_context}.")
+
         if lower in ("what do you remember", "list memory", "my facts", "show memory"):
             facts = self.memory.list_facts()
             if not facts:
-                return AssistantResponse("I have no saved facts yet. Say 'remember that ...' to teach me.")
-            return AssistantResponse("Remembered facts:\n- " + "\n- ".join(facts))
+                return AssistantResponse(
+                    f"I have no saved facts in {self.memory.current_context} context. "
+                    "Say 'remember that ...' to teach me."
+                )
+            return AssistantResponse(
+                f"Remembered facts ({self.memory.current_context} + general):\n- " + "\n- ".join(facts)
+            )
 
-        m_rem = re.match(r"^remember\s+(?:that\s+)?(.+)$", query, re.IGNORECASE)
+        m_rem = re.match(
+            r"^remember(?:\s+in\s+(general|personal|professional|work))?\s+(?:that\s+)?(.+)$",
+            query,
+            re.IGNORECASE,
+        )
         if m_rem:
-            return AssistantResponse(self.memory.save_fact(m_rem.group(1)))
+            context = m_rem.group(1)
+            if context and context.lower() == "work":
+                context = "professional"
+            return AssistantResponse(self.memory.save_fact(m_rem.group(2), context=context.lower() if context else None))
 
-        m_forget = re.match(r"^forget\s+(.+)$", query, re.IGNORECASE)
+        m_forget = re.match(
+            r"^forget(?:\s+in\s+(general|personal|professional|work))?\s+(.+)$",
+            query,
+            re.IGNORECASE,
+        )
         if m_forget:
-            removed = self.memory.forget_fact(m_forget.group(1))
+            context = m_forget.group(1)
+            if context and context.lower() == "work":
+                context = "professional"
+            removed = self.memory.forget_fact(
+                m_forget.group(2), context=context.lower() if context else None
+            )
             return AssistantResponse(
                 f"Forgot {removed} matching fact(s)." if removed else "No matching fact found."
             )

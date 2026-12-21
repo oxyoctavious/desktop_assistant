@@ -157,3 +157,99 @@ def test_multi_step_llm_tool_chaining(tmp_path):
     assert "Added task #1: Review PR" in res.text
     assert "Review PR" in res.text
     assert res.tokens_used == 35
+
+
+def test_memory_contexts_are_separate_and_persist(tmp_path):
+    db = tmp_path / "scoped-memory.db"
+    mem = MemoryStore(db)
+    mem.save_fact("I prefer concise explanations", context="personal")
+    mem.save_fact("The project uses PostgreSQL", context="professional")
+    mem.save_fact("I use Windows", context="general")
+
+    assert mem.set_context("personal")
+    assert mem.current_context == "personal"
+    assert set(mem.list_facts()) == {"I use Windows", "I prefer concise explanations"}
+    assert mem.recall_facts("what database does the project use") == []
+
+    assert mem.set_context("work")
+    assert mem.current_context == "professional"
+    assert set(mem.list_facts()) == {"The project uses PostgreSQL", "I use Windows"}
+    assert mem.recall_facts("what database does the project use") == [
+        "The project uses PostgreSQL"
+    ]
+
+    mem.add_turn("work question", "work answer")
+    mem.set_context("personal")
+    mem.add_turn("personal question", "personal answer")
+    assert [m["content"] for m in mem.get_recent_messages()] == [
+        "personal question", "personal answer"
+    ]
+    assert MemoryStore(db).current_context == "personal"
+
+
+def test_memory_migrates_existing_facts_without_loss(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "legacy.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, content TEXT NOT NULL, created_at REAL NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO messages (role, content, created_at) VALUES ('user', 'old question', 1.0)"
+        )
+        conn.execute(
+            "CREATE TABLE response_cache (query_hash TEXT PRIMARY KEY, normalized_query TEXT NOT NULL, response_text TEXT NOT NULL, created_at REAL NOT NULL)"
+        )
+        old_hash = MemoryStore._hash_query("old question")
+        conn.execute(
+            "INSERT INTO response_cache VALUES (?, ?, ?, ?)",
+            (old_hash, "old question", "old answer", 1.0),
+        )
+        conn.execute(
+            "CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, fact_text TEXT NOT NULL UNIQUE, keywords TEXT NOT NULL, updated_at REAL NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO facts (fact_text, keywords, updated_at) VALUES (?, ?, ?)",
+            ("Existing user preference", "existing user", 1.0),
+        )
+
+    mem = MemoryStore(db)
+    assert mem.list_facts() == ["Existing user preference"]
+    assert mem.current_context == "general"
+    assert mem.get_cached_response("old question") == "old answer"
+    assert mem.get_recent_messages() == [{"role": "user", "content": "old question"}]
+    mem.save_fact("Existing user preference", context="professional")
+    assert mem.set_context("professional")
+    assert set(mem.list_facts()) == {"Existing user preference"}
+    with mem._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM facts").fetchone()[0] == 2
+
+
+def test_memory_cache_is_scoped_to_active_context(tmp_path):
+    mem = MemoryStore(tmp_path / "scoped-cache.db")
+    mem.set_context("personal")
+    mem.cache_response("What is my current project?", "Personal project answer")
+    mem.set_context("professional")
+
+    assert mem.get_cached_response("What is my current project?") is None
+    mem.cache_response("What is my current project?", "Work project answer")
+    assert mem.get_cached_response("What is my current project?") == "Work project answer"
+    mem.set_context("personal")
+    assert mem.get_cached_response("What is my current project?") == "Personal project answer"
+
+
+def test_assistant_context_commands_scope_saved_memory(tmp_path):
+    cfg = LunaConfig(db_path=tmp_path / "assistant-context.db", safe_files_dir=tmp_path / "notes")
+    mem = MemoryStore(cfg.db_path)
+    assistant = LunaAssistant(config=cfg, memory=mem)
+
+    assert "professional" in assistant.handle_input("context work").text
+    assistant.handle_input("remember that the delivery date is Friday")
+    assert "personal" in assistant.handle_input("context personal").text
+    assistant.handle_input("remember that I prefer short explanations")
+
+    work_facts = mem.list_facts("professional")
+    personal_facts = mem.list_facts("personal")
+    assert work_facts == ["the delivery date is Friday"]
+    assert personal_facts == ["I prefer short explanations"]
