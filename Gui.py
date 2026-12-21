@@ -7,6 +7,7 @@ from tkinter import scrolledtext
 from typing import Optional
 
 from luna.voice import VoiceIO
+from luna.renderer_bridge import RendererBridge
 from main import AssistantResponse, LunaAssistant
 
 
@@ -221,6 +222,7 @@ class LunaGUI:
         self.root = root
         self.assistant = assistant or LunaAssistant(require_wake_word=False)
         self.voice = voice or VoiceIO()
+        self.renderer = RendererBridge()
         self.face_only = face_only
         self._enable_telemetry_poll = enable_telemetry_poll
         self._telemetry_after_id: Optional[str] = None
@@ -427,6 +429,8 @@ class LunaGUI:
                 self.root.after_cancel(self._telemetry_after_id)
             except tk.TclError:
                 pass
+        if event.widget is self.root:
+            self.renderer.close()
 
     def _on_hotkey(self, _event: tk.Event) -> None:
         if self.face_only:
@@ -461,9 +465,10 @@ class LunaGUI:
         if self._enable_telemetry_poll:
             self._telemetry_after_id = self.root.after(3500, self._refresh_telemetry)
 
-    def _set_face_state(self, state: str) -> None:
+    def _set_face_state(self, state: str, text: Optional[str] = None) -> None:
         self.face.set_state(state)
         self.state_label_var.set(state.upper())
+        self.renderer.publish("state", state=state, text=text)
 
     def _apply_mode(self) -> None:
         if self.face_only:
@@ -500,6 +505,7 @@ class LunaGUI:
     def _finish_response(self, reply: AssistantResponse) -> AssistantResponse:
         if reply.text:
             self.output_var.set(reply.text)
+            self.renderer.publish("response", text=reply.text)
             self.append_chat("Luna", reply.text)
             self._set_face_state("speaking")
             if self.tts_var.get():
@@ -525,6 +531,7 @@ class LunaGUI:
             return AssistantResponse("")
         self.append_chat("You", clean)
         self._set_face_state("thinking")
+        self.renderer.publish("state", state="thinking", text=clean)
         reply = self.assistant.handle_input(clean)
         return self._finish_response(reply)
 
@@ -535,6 +542,7 @@ class LunaGUI:
         self.entry.delete(0, tk.END)
         self.append_chat("You", text)
         self._set_face_state("thinking")
+        self.renderer.publish("state", state="thinking", text=text)
         self.send_button.config(state=tk.DISABLED)
 
         def _worker() -> None:
@@ -551,6 +559,7 @@ class LunaGUI:
         self.mic_button.config(state=tk.DISABLED)
         self._set_face_state("listening")
         self.output_var.set("Listening...")
+        self.renderer.publish("state", state="listening", text="Listening...")
         self.append_chat("Luna", "Listening...")
         threading.Thread(target=self._process_voice, daemon=True).start()
 

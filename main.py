@@ -11,6 +11,7 @@ from luna.brain import LunaBrain
 from luna.config import LunaConfig
 from luna.knowledge import LocalKnowledgeBase
 from luna.memory import MemoryStore
+from luna.orchestrator import AIOrchestrator
 from luna.router import LocalRouter
 from luna.system_ops import SystemController
 from luna.telemetry import SystemTelemetry
@@ -70,22 +71,53 @@ class LunaAssistant:
         self.telemetry = telemetry or SystemTelemetry()
         self.timers = timers or TimerManager()
         self.knowledge = knowledge or LocalKnowledgeBase(root_dir=self.config.safe_files_dir)
+        self.orchestrator = AIOrchestrator(self.brain, self.tools)
 
     def _handle_memory_and_knowledge(self, query: str, lower: str) -> Optional[AssistantResponse]:
         # Long-term fact memory (0 tokens)
+        m_context = re.match(r"^(?:context|switch context to)\s+(general|personal|professional|work)$", lower)
+        if m_context:
+            target = "professional" if m_context.group(1) == "work" else m_context.group(1)
+            self.memory.set_context(target)
+            return AssistantResponse(f"Active context set to {target}.")
+
+        if lower in ("what context", "show context", "current context"):
+            return AssistantResponse(f"Active context: {self.memory.current_context}.")
+
         if lower in ("what do you remember", "list memory", "my facts", "show memory"):
             facts = self.memory.list_facts()
             if not facts:
-                return AssistantResponse("I have no saved facts yet. Say 'remember that ...' to teach me.")
-            return AssistantResponse("Remembered facts:\n- " + "\n- ".join(facts))
+                return AssistantResponse(
+                    f"I have no saved facts in {self.memory.current_context} context. "
+                    "Say 'remember that ...' to teach me."
+                )
+            return AssistantResponse(
+                f"Remembered facts ({self.memory.current_context} + general):\n- " + "\n- ".join(facts)
+            )
 
-        m_rem = re.match(r"^remember\s+(?:that\s+)?(.+)$", query, re.IGNORECASE)
+        m_rem = re.match(
+            r"^remember(?:\s+in\s+(general|personal|professional|work))?\s+(?:that\s+)?(.+)$",
+            query,
+            re.IGNORECASE,
+        )
         if m_rem:
-            return AssistantResponse(self.memory.save_fact(m_rem.group(1)))
+            context = m_rem.group(1)
+            if context and context.lower() == "work":
+                context = "professional"
+            return AssistantResponse(self.memory.save_fact(m_rem.group(2), context=context.lower() if context else None))
 
-        m_forget = re.match(r"^forget\s+(.+)$", query, re.IGNORECASE)
+        m_forget = re.match(
+            r"^forget(?:\s+in\s+(general|personal|professional|work))?\s+(.+)$",
+            query,
+            re.IGNORECASE,
+        )
         if m_forget:
-            removed = self.memory.forget_fact(m_forget.group(1))
+            context = m_forget.group(1)
+            if context and context.lower() == "work":
+                context = "professional"
+            removed = self.memory.forget_fact(
+                m_forget.group(2), context=context.lower() if context else None
+            )
             return AssistantResponse(
                 f"Forgot {removed} matching fact(s)." if removed else "No matching fact found."
             )
@@ -157,7 +189,15 @@ class LunaAssistant:
             return AssistantResponse(f"System uptime is {hrs} hours." if hrs is not None else "Uptime unavailable.")
 
         # Morning / Tactical Briefing (0 tokens)
-        if lower in ("briefing", "morning briefing", "status briefing", "friday briefing"):
+        if lower in (
+            "briefing",
+            "morning briefing",
+            "status briefing",
+            "friday briefing",
+            "daily plan",
+            "plan my day",
+            "start my day",
+        ):
             now = self._now()
             diag = self.telemetry.format_report(check_network=False)
             tasks = self.tools.list_tasks()
@@ -281,31 +321,18 @@ class LunaAssistant:
             return local_single
 
         schemas = self.tools.select_schemas(query)
-        reply = self.brain.ask(query, tools=schemas or None)
-        total_tokens = reply.tokens_used
+        orchestration = self.orchestrator.respond(query, schemas)
+        if orchestration.used_tools:
+            return AssistantResponse(
+                text=orchestration.text,
+                tokens_used=orchestration.tokens_used,
+            )
 
-        # Multi-step tool execution (max 2 steps to protect token budget)
-        if reply.tool_calls:
-            tool_outputs: list[str] = []
-            for call in reply.tool_calls[:2]:
-                tool_out = self.tools.execute_tool_call(call["name"], call["arguments"])
-                tool_outputs.append(tool_out.text)
-                needs_synth = tool_out.needs_synthesis
-
-            combined_out = "\n".join(tool_outputs)
-            if needs_synth and reply.provider not in ("none", "offline"):
-                synth = self.brain.ask(
-                    f"User asked: {query}\nTool output:\n{combined_out}\nAnswer concisely.",
-                    use_cache=False,
-                )
-                total_tokens += synth.tokens_used
-                final_text = synth.text if synth.provider not in ("none", "offline") else combined_out
-            else:
-                final_text = combined_out
-            return AssistantResponse(text=final_text, tokens_used=total_tokens)
+        reply_text = orchestration.text
+        total_tokens = orchestration.tokens_used
 
         # Smart offline recall before giving generic offline hint
-        if reply.provider in ("none", "offline"):
+        if orchestration.provider in ("none", "offline"):
             recalled = self.memory.recall_facts(query, limit=2)
             if recalled:
                 return AssistantResponse("From memory: " + "; ".join(recalled))
@@ -314,9 +341,9 @@ class LunaAssistant:
                 return AssistantResponse(f"From {kb_hits[0].filename}: {kb_hits[0].snippet}")
 
         return AssistantResponse(
-            text=reply.text,
+            text=reply_text,
             tokens_used=total_tokens,
-            cached=reply.cached,
+            cached=orchestration.cached,
         )
 
 
