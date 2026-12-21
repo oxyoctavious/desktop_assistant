@@ -84,7 +84,10 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **Complete in code:** Existing Python assistant features; Three.js renderer prototype; Python/browser WebSocket bridge; basic text and microphone controls; default GLB path and upper-body framing; local TTS/voice recognition foundations.
 - **Milestone 0 in progress:** Added a Windows start guide and tightened startup diagnostics. The current inspected virtual environment has Vite and the default GLB, but lacks the Python `websockets` dependency; microphone/TTS and full query flow are not yet verified end to end.
 - **Needs end-to-end verification:** Install project requirements in the launch environment; start primary launcher; verify text query round trip, voice/TTS on the target PC, automatic default-model load, and clean shutdown.
-- **Not implemented yet:** Daily Work and Study views, study progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
+- **Milestone 1 in progress:** Added compact 3D work shortcuts for daily plan, tasks, notes, and clipboard summary. Added natural “daily plan” aliases that reuse the existing briefing handler.
+- **Phase 1 in progress:** Added explicit READ/PREPARE/EXECUTE/RESTRICTED permission types and a deny-by-default model-tool dispatch policy. Known task/note writes are tagged EXECUTE; unknown and restricted tool names are blocked. Model-tool attempts are logged to SQLite by tool name, permission level, outcome, and timestamp; arguments/content are not stored.
+- **Phase 1 limit:** This first policy covers `ToolRegistry` direct matches and model tool dispatch; existing `SystemController` actions still use their current PIN checks and are not yet represented in the new permission/audit interface. There is not yet a UI confirmation flow for future sensitive integrations.
+- **Not implemented yet:** Study flows and progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
 - **Current branch at document creation:** `dev`.
 
 ## Decision and progress log
@@ -97,5 +100,7 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 | 2026-12-18 | Integrations are in scope and must be individually switchable; exact services remain open. |
 | 2026-12-18 | Create and maintain this roadmap as the project continuity record. |
 | 2026-12-18 | Added `START_HERE.md`; launcher now checks Node/Vite prerequisites and waits for the Python bridge before opening the UI. |
+| 2026-12-18 | Added first daily-work shortcuts in the 3D UI and aliases for the existing daily briefing. |
+| 2026-12-18 | Started Phase 1 with typed tool permissions, deny-by-default unknown-tool handling, and metadata-only audit rows. Full suite: 26 passed; one legacy test could not initialize the default ignored app database because this checkout is read-only in the current environment. |
 
 When continuing work, update the milestone status, append material decisions to this log, and revise the baseline if implementation changes the verified behavior.

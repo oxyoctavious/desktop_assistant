@@ -157,7 +157,15 @@ class LunaAssistant:
             return AssistantResponse(f"System uptime is {hrs} hours." if hrs is not None else "Uptime unavailable.")
 
         # Morning / Tactical Briefing (0 tokens)
-        if lower in ("briefing", "morning briefing", "status briefing", "friday briefing"):
+        if lower in (
+            "briefing",
+            "morning briefing",
+            "status briefing",
+            "friday briefing",
+            "daily plan",
+            "plan my day",
+            "start my day",
+        ):
             now = self._now()
             diag = self.telemetry.format_report(check_network=False)
             tasks = self.tools.list_tasks()

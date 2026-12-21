@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 
 from luna.auth import AuthManager
+from luna.permissions import PermissionPolicy
 from luna.system_ops import SystemController
 
 
@@ -62,6 +63,7 @@ class ToolRegistry:
         self.system = system
         self._web_fetch = web_fetcher
         self._clipboard_reader = clipboard_reader or self._default_clipboard_reader
+        self.permission_policy = PermissionPolicy()
         self._init_db()
 
     @staticmethod
@@ -88,8 +90,47 @@ class ToolRegistry:
                     content TEXT NOT NULL,
                     updated_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS tool_audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    action TEXT NOT NULL,
+                    permission TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                );
                 """
             )
+
+    def _record_tool_audit(self, action: str, permission: str, outcome: str) -> None:
+        # Audit metadata only; never persist tool arguments, clipboard contents, or file text.
+        try:
+            with self._connect() as conn:
+                conn.execute(
+                    "INSERT INTO tool_audit (action, permission, outcome, created_at) VALUES (?, ?, ?, ?)",
+                    (action, permission, outcome, time.time()),
+                )
+        except sqlite3.Error:
+            # A broken audit write must not crash a read-only assistant response.
+            pass
+
+    def _run_permissioned(
+        self,
+        action: str,
+        operation: Callable[[], str],
+        *,
+        needs_synthesis: bool = False,
+        confirmed: bool = False,
+    ) -> ToolResult:
+        decision = self.permission_policy.evaluate(action, confirmed=confirmed)
+        if not decision.allowed:
+            self._record_tool_audit(action, decision.level.value, "denied")
+            return ToolResult(True, f"Permission denied: {decision.reason}")
+        try:
+            text = operation()
+        except Exception as exc:
+            self._record_tool_audit(action, decision.level.value, "failed")
+            return ToolResult(True, f"Tool '{action}' failed: {exc}")
+        self._record_tool_audit(action, decision.level.value, "completed")
+        return ToolResult(True, text, needs_synthesis=needs_synthesis)
 
     # --- Task & Note Operations ---
 
@@ -191,38 +232,43 @@ class ToolRegistry:
         lower = text.lower()
 
         if lower in ("read clipboard", "show clipboard", "clipboard", "what is in my clipboard"):
-            clip = self.read_clipboard(max_chars=500)
-            return ToolResult(True, f"Clipboard: {clip}" if not clip.startswith("Clipboard") else clip)
+            return self._run_permissioned(
+                "read_clipboard",
+                lambda: (
+                    lambda clip: f"Clipboard: {clip}" if not clip.startswith("Clipboard") else clip
+                )(self.read_clipboard(max_chars=500)),
+            )
 
         if lower in ("list tasks", "show tasks", "my tasks", "todos", "to-do list"):
-            return ToolResult(True, self.list_tasks())
+            return self._run_permissioned("list_tasks", self.list_tasks)
 
         m_add = re.match(r"^(?:add task|add todo|remind me to)\s+(.+)$", text, re.IGNORECASE)
         if m_add:
-            return ToolResult(True, self.add_task(m_add.group(1)))
+            title = m_add.group(1)
+            return self._run_permissioned("add_task", lambda: self.add_task(title))
 
         m_done = re.match(r"^(?:complete|finish|done)\s+task\s+#?(\d+)$", lower)
         if m_done:
-            return ToolResult(True, self.complete_task(int(m_done.group(1))))
+            task_id = int(m_done.group(1))
+            return self._run_permissioned("complete_task", lambda: self.complete_task(task_id))
 
         if lower in ("list notes", "show notes", "my notes"):
-            return ToolResult(True, self.list_notes())
+            return self._run_permissioned("list_notes", self.list_notes)
 
         m_save_note = re.match(r"^save note\s+([^:]+):\s*(.+)$", text, re.IGNORECASE)
         if m_save_note:
-            return ToolResult(True, self.save_note(m_save_note.group(1), m_save_note.group(2)))
+            title, content = m_save_note.group(1), m_save_note.group(2)
+            return self._run_permissioned("save_note", lambda: self.save_note(title, content))
 
         m_read_note = re.match(r"^read note\s+(.+)$", text, re.IGNORECASE)
         if m_read_note:
-            return ToolResult(True, self.read_note(m_read_note.group(1)))
+            title = m_read_note.group(1)
+            return self._run_permissioned("read_note", lambda: self.read_note(title))
 
         m_search = re.match(r"^(?:search web for|web search|look up)\s+(.+)$", text, re.IGNORECASE)
         if m_search:
-            try:
-                summary = self._web_fetch(m_search.group(1))
-                return ToolResult(True, summary)
-            except Exception as exc:
-                return ToolResult(True, f"Web lookup failed: {exc}")
+            query = m_search.group(1)
+            return self._run_permissioned("web_lookup", lambda: self._web_fetch(query))
 
         return ToolResult(False, "")
 
@@ -327,29 +373,30 @@ class ToolRegistry:
         return schemas
 
     def execute_tool_call(self, name: str, arguments: Dict[str, Any]) -> ToolResult:
-        if name == "add_task":
-            return ToolResult(True, self.add_task(str(arguments.get("title", ""))))
-        if name == "list_tasks":
-            return ToolResult(True, self.list_tasks())
-        if name == "complete_task":
-            return ToolResult(True, self.complete_task(int(arguments.get("task_id", 0))))
-        if name == "save_note":
-            return ToolResult(
-                True,
-                self.save_note(str(arguments.get("title", "")), str(arguments.get("content", ""))),
-            )
-        if name == "read_note":
-            return ToolResult(True, self.read_note(str(arguments.get("title", ""))), needs_synthesis=True)
-        if name == "read_safe_file":
-            return ToolResult(
-                True,
-                self.read_safe_file(str(arguments.get("filename", ""))),
-                needs_synthesis=True,
-            )
-        if name == "web_lookup":
-            try:
-                summary = self._web_fetch(str(arguments.get("query", "")))
-                return ToolResult(True, summary, needs_synthesis=True)
-            except Exception as exc:
-                return ToolResult(True, f"Web lookup failed: {exc}")
-        return ToolResult(False, f"Unknown tool '{name}'.")
+        actions: Dict[str, tuple[Callable[[], str], bool]] = {
+            "add_task": (lambda: self.add_task(str(arguments.get("title", ""))), False),
+            "list_tasks": (self.list_tasks, False),
+            "complete_task": (
+                lambda: self.complete_task(int(arguments.get("task_id", 0))), False
+            ),
+            "save_note": (
+                lambda: self.save_note(
+                    str(arguments.get("title", "")), str(arguments.get("content", ""))
+                ),
+                False,
+            ),
+            "read_note": (
+                lambda: self.read_note(str(arguments.get("title", ""))), True
+            ),
+            "read_safe_file": (
+                lambda: self.read_safe_file(str(arguments.get("filename", ""))), True
+            ),
+            "web_lookup": (
+                lambda: self._web_fetch(str(arguments.get("query", ""))), True
+            ),
+        }
+        action = actions.get(name)
+        if action is None:
+            return self._run_permissioned(name, lambda: "")
+        operation, needs_synthesis = action
+        return self._run_permissioned(name, operation, needs_synthesis=needs_synthesis)

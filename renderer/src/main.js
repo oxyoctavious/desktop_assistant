@@ -10,6 +10,7 @@ const connectionEl = document.querySelector('#connection');
 const commandInput = document.querySelector('#command');
 const commandForm = document.querySelector('#command-form');
 const listenButton = document.querySelector('#listen');
+const workActions = document.querySelector('.work-actions');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
 camera.position.set(0, 2.25, 3.7);
@@ -156,12 +157,17 @@ function connectAssistantBridge() {
   rendererSocket.addEventListener('error', () => rendererSocket.close());
 }
 connectAssistantBridge();
-commandForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const text = commandInput.value.trim();
+function sendQuery(text) {
+  text = text.trim();
   if (!text || rendererSocket?.readyState !== WebSocket.OPEN) return;
   rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'query', text }));
+  setState('thinking', text);
   commandInput.value = '';
+}
+commandForm.addEventListener('submit', (event) => { event.preventDefault(); sendQuery(commandInput.value); });
+workActions.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-query]');
+  if (button) sendQuery(button.dataset.query);
 });
 listenButton.addEventListener('click', () => {
   if (rendererSocket?.readyState === WebSocket.OPEN) rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
