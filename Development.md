@@ -75,4 +75,7 @@ All tests live in `tests/` and use mocked OS hooks, fake clocks, temp SQLite dat
 1. Develop and commit new features on `dev`.
 2. Run `pytest -v` and verify all tests pass with zero regressions.
 3. Merge `dev` into `main` using `git merge --no-ff dev` and push both branches to `origin`.
-4. Never rewrite or remove `v0.1-legacy` (`c77f02a`), which preserves the original prototype.
+4. A push to `main` runs `.github/workflows/release-tag.yml`. The workflow runs the test suite first and only creates a tag if tests pass.
+5. Use Conventional Commit subjects for release-worthy changes: `feat:` increments the minor version; `fix:` or `perf:` increments the patch version; `!` after the type/scope or `BREAKING CHANGE:` increments the major version. `docs:` and `chore:` changes do not trigger a release tag.
+6. The first automated release is `v0.1.0`; later releases increment from the latest `vMAJOR.MINOR.PATCH` tag. Tags are annotated and point to the tested `main` commit.
+7. Never rewrite or remove `v0.1-legacy` (`c77f02a`), which preserves the original prototype.
