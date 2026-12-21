@@ -87,6 +87,7 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **Milestone 1 in progress:** Added compact 3D work shortcuts for daily plan, tasks, notes, and clipboard summary. Added natural “daily plan” aliases that reuse the existing briefing handler.
 - **Phase 1 in progress:** Added explicit READ/PREPARE/EXECUTE/RESTRICTED permission types and a deny-by-default model-tool dispatch policy. Known task/note writes are tagged EXECUTE; unknown and restricted tool names are blocked. Model-tool attempts are logged to SQLite by tool name, permission level, outcome, and timestamp; arguments/content are not stored.
 - **Phase 1 limit:** This first policy covers `ToolRegistry` direct matches and model tool dispatch; existing `SystemController` actions still use their current PIN checks and are not yet represented in the new permission/audit interface. There is not yet a UI confirmation flow for future sensitive integrations.
+- **Phase 1 orchestration:** Extracted provider/tool coordination into `luna/orchestrator.py`. Tool arguments are validated before dispatch, tool calls remain capped at two, and a denied or failed tool stops the current plan. Results needing interpretation are synthesized in a bounded follow-up call.
 - **Not implemented yet:** Study flows and progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
 - **Current branch at document creation:** `dev`.
 
@@ -102,5 +103,6 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 | 2026-12-18 | Added `START_HERE.md`; launcher now checks Node/Vite prerequisites and waits for the Python bridge before opening the UI. |
 | 2026-12-18 | Added first daily-work shortcuts in the 3D UI and aliases for the existing daily briefing. |
 | 2026-12-18 | Started Phase 1 with typed tool permissions, deny-by-default unknown-tool handling, and metadata-only audit rows. Full suite: 26 passed; one legacy test could not initialize the default ignored app database because this checkout is read-only in the current environment. |
+| 2026-12-18 | Extracted bounded AI tool orchestration from `main.py`, including argument validation, stop-on-denial/failure, and focused orchestration tests. |
 
 When continuing work, update the milestone status, append material decisions to this log, and revise the baseline if implementation changes the verified behavior.
