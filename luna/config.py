@@ -33,6 +33,8 @@ class LunaConfig:
     tts_engine: str = "auto"
     tts_voice: str = ""
     tts_rate: float = 1.0
+    web_search: str = "auto"
+    online_fallback: bool = True
 
     @classmethod
     def from_env(cls, env_path: Optional[Path] = None) -> "LunaConfig":
@@ -81,6 +83,16 @@ class LunaConfig:
         if tts_engine not in ("auto", "edge", "sapi"):
             tts_engine = "auto"
 
+        web_search = os.getenv("LUNA_WEB_SEARCH", "auto").strip().lower() or "auto"
+        if web_search not in ("auto", "on", "off"):
+            web_search = "auto"
+
+        raw_online = os.getenv("LUNA_ONLINE_FALLBACK", "").strip().lower()
+        if not raw_online:
+            online_fallback = True
+        else:
+            online_fallback = raw_online in ("1", "true", "yes", "on")
+
         return cls(
             openai_api_key=os.getenv("OPENAI_API_KEY", "").strip() or None,
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip() or None,
@@ -104,4 +116,6 @@ class LunaConfig:
             tts_engine=tts_engine,
             tts_voice=os.getenv("LUNA_TTS_VOICE", "").strip(),
             tts_rate=_float_env("LUNA_TTS_RATE", 1.0),
+            web_search=web_search,
+            online_fallback=online_fallback,
         )

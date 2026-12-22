@@ -37,7 +37,19 @@ LUNA_HISTORY_TURNS=10
 LUNA_MAX_TOOL_CALLS=4
 ```
 
-A larger local model (8B+) still helps more than these knobs. Cloud keys are optional fallbacks, never forced.
+A larger local model (8B+) still helps more than these knobs.
+
+Hard questions (open-ended facts, news, “who invented…”) look up DuckDuckGo Instant Answer, then ask a live model. Ollama is used when it is running; otherwise Hugging Face, Gemini, then OpenAI from env. Local time/math/tasks/identity stay on-machine. PINs, lock/shutdown, and personal memory are never sent to the web.
+
+```env
+LUNA_WEB_SEARCH=auto          # auto|on|off
+LUNA_ONLINE_FALLBACK=1        # 0 = do not use cloud keys even for hard questions
+# HF_TOKEN=...
+# GEMINI_API_KEY=...
+# OPENAI_API_KEY=...
+```
+
+Network: `https://api.duckduckgo.com` for web lookup; then Ollama on localhost, or Hugging Face / Gemini / OpenAI if those keys exist.
 
 ## Voice (TTS)
 

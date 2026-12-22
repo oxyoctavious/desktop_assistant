@@ -33,6 +33,8 @@ def test_config_handles_missing_env_safely(tmp_path, monkeypatch):
     assert cfg.tts_engine == "auto"
     assert cfg.tts_voice == ""
     assert cfg.tts_rate == 1.0
+    assert cfg.web_search == "auto"
+    assert cfg.online_fallback is True
 
 
 def test_auth_success_expiry_and_lockout():

@@ -24,6 +24,65 @@ _SAFE_UNARY = {
     ast.USub: operator.neg,
 }
 
+KNOWN_LOCAL_COMMANDS = [
+    "what is the time",
+    "what is the date",
+    "list tasks",
+    "add task",
+    "list notes",
+    "open youtube",
+    "open notepad",
+    "increase volume",
+    "decrease volume",
+    "help",
+    "usage",
+    "reset chat",
+    "who are you",
+    "what can you do",
+]
+
+_SENSITIVE_PATTERN = re.compile(
+    r"\b(pin|password|passcode|authenticate|lock screen|shut ?down|voice.?pin|secret)\b",
+    re.IGNORECASE,
+)
+
+_PERSONAL_PATTERN = re.compile(
+    r"\b(my|mine|i|i'm|i've|me|prefer|remember)\b",
+    re.IGNORECASE,
+)
+
+_HARD_PREFIXES = (
+    "who is ",
+    "who was ",
+    "who invented",
+    "who created",
+    "who won",
+    "what is ",
+    "what are ",
+    "what's ",
+    "whats ",
+    "why ",
+    "why is ",
+    "why are ",
+    "how does ",
+    "how did ",
+    "how do ",
+    "explain ",
+    "define ",
+    "where is ",
+    "when did ",
+    "when was ",
+)
+
+_HARD_KEYWORDS = (
+    "news",
+    "latest",
+    "headline",
+    "current events",
+    "breaking",
+    "wikipedia",
+)
+
 _MATH_PATTERN = re.compile(
     r"^(?:what is|calculate|calc|compute|solve)?\s*([-+*/().\d\s%^]+)\??$"
 )
@@ -145,11 +204,23 @@ class LocalRouter:
         if lower in ("how are you", "how are you doing", "how r u"):
             return RouteResult(True, "smalltalk", "I'm doing great and ready to help!")
 
-        if lower in ("who are you", "what is your name", "introduce yourself"):
+        if lower in (
+            "who are you",
+            "what is your name",
+            "introduce yourself",
+            "what is your usecase",
+            "what's your usecase",
+            "whats your usecase",
+            "what is your use case",
+            "what's your use case",
+            "what is your use-case",
+        ) or ("your" in lower and ("usecase" in lower or "use case" in lower or "use-case" in lower)):
             return RouteResult(
                 True,
                 "identity",
-                "I'm Luna, your F.R.I.D.A.Y.-inspired local desktop AI assistant.",
+                "I'm Luna, your F.R.I.D.A.Y.-inspired local desktop AI assistant. "
+                "I handle local PC tasks, notes, timers, and diagnostics, and I look "
+                "things up online when a question is hard.",
             )
 
         if "tell me a joke" in lower or lower == "joke":
@@ -204,19 +275,40 @@ class LocalRouter:
     @staticmethod
     def suggest_command(query: str) -> Optional[str]:
         """Suggest a close local command when running offline without an LLM."""
-        known = [
-            "what is the time",
-            "what is the date",
-            "list tasks",
-            "add task",
-            "list notes",
-            "open youtube",
-            "open notepad",
-            "increase volume",
-            "decrease volume",
-            "help",
-            "usage",
-            "reset chat",
-        ]
-        matches = difflib.get_close_matches(query.strip().lower(), known, n=1, cutoff=0.6)
+        matches = difflib.get_close_matches(
+            query.strip().lower(), KNOWN_LOCAL_COMMANDS, n=1, cutoff=0.6
+        )
         return matches[0] if matches else None
+
+
+def is_sensitive_query(query: str) -> bool:
+    """True when the text looks like a PIN, password, or destructive PC command."""
+    return bool(_SENSITIVE_PATTERN.search(query or ""))
+
+
+def is_hard_query(query: str) -> bool:
+    """True for open-ended / current-event / unknown-fact questions that need the web.
+
+    Local time, math, tasks, identity, close typos of local commands, personal
+    memory, and sensitive PIN/lock/shutdown phrases stay off this path.
+    """
+    text = (query or "").strip()
+    if not text:
+        return False
+    if is_sensitive_query(text):
+        return False
+    if _PERSONAL_PATTERN.search(text):
+        return False
+    routed = LocalRouter().route(text)
+    if routed.handled:
+        return False
+    lower = text.lower().rstrip(".!?")
+    if difflib.get_close_matches(lower, KNOWN_LOCAL_COMMANDS, n=1, cutoff=0.72):
+        return False
+    if any(keyword in lower for keyword in _HARD_KEYWORDS):
+        return True
+    if lower.startswith(_HARD_PREFIXES):
+        return True
+    if "?" in text and len(lower.split()) >= 6:
+        return True
+    return False
