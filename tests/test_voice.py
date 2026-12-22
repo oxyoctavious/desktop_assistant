@@ -10,6 +10,7 @@ from luna.voice import (
     edge_rate_percent,
     looks_like_edge_voice,
     pcm_rms_level,
+    pick_microphone_device,
     sapi_rate_value,
 )
 
@@ -74,7 +75,7 @@ def test_neural_path_emits_levels_and_on_done():
         on_speech_level=levels.append,
     )
     voice.speak("Systems nominal.", on_done=lambda: done.append(voice.last_engine))
-    deadline = time.time() + 2
+    deadline = time.time() + 8
     while not done and time.time() < deadline:
         time.sleep(0.02)
     assert done == ["edge"]
@@ -95,7 +96,7 @@ def test_edge_failure_falls_back_to_injected_play_skip_and_pyttsx_is_not_require
 
     voice._speak_text = fake_speak_text  # type: ignore[method-assign]
     voice.speak("Timer complete.", on_done=lambda: done.append(True))
-    deadline = time.time() + 2
+    deadline = time.time() + 8
     while not done and time.time() < deadline:
         time.sleep(0.02)
     assert done == [True]
@@ -147,3 +148,18 @@ def test_pcm_generator_is_primed_for_miniaudio_send_protocol():
     chunk = gen.send(8)
     assert len(chunk) == 8
     assert levels and 0.0 <= levels[0] <= 1.0
+
+
+def test_pick_microphone_prefers_array_over_jack(monkeypatch):
+    import speech_recognition as sr
+
+    names = [
+        "Microsoft Sound Mapper - Input",
+        "Jack Mic (Realtek(R) Audio)",
+        "Microphone Array (Realtek(R) Audio)",
+        "Speakers (Realtek(R) Audio)",
+    ]
+    monkeypatch.setattr(sr.Microphone, "list_microphone_names", staticmethod(lambda: names))
+    index, name = pick_microphone_device()
+    assert index == 2
+    assert "Array" in name

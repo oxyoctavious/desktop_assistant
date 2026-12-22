@@ -24,6 +24,35 @@ This starts the local Python assistant and Vite renderer, then opens the 3D inte
 
 Do not run `Gui.py` at the same time: only `renderer_app.py` owns port 8765.
 
+## Microphone (MIC)
+
+3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — LUNA does not auto-run voice as a command.
+
+Needs `PyAudio` (declared in `requirements.txt`) plus a Windows microphone. LUNA prefers the laptop **Microphone Array** over a headphone **Jack Mic**.
+
+```powershell
+py -m pip install PyAudio
+py renderer_app.py
+```
+
+Click **MIC**, wait for Listening, speak, then check the box and press SEND. Speech-to-text uses Google’s recognizer (`en-in`) and needs network. If capture fails, the HUD error names the missing backend or device.
+
+## Reminders
+
+Timers are stored in SQLite and survive a restart of LUNA (they fire while `renderer_app.py` is running: TTS + HUD + a Windows toast).
+
+```
+set timer for 5 minutes
+remind me in 10m to stretch
+remind me at 7pm to stretch
+remind me tomorrow to call mom
+remind me tomorrow at 8am to standup
+list timers
+cancel timers
+```
+
+No calendar or mail. If LUNA is quit, due reminders fire as “Missed reminder” the next time it starts.
+
 ## Assistant quality
 
 LUNA prefers local Ollama when it is running (`LUNA_PROVIDER=auto`). It does not require a cloud key. Set these in `.env` if you want longer or shorter replies:

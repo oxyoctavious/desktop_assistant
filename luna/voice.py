@@ -18,6 +18,40 @@ DEFAULT_EDGE_VOICE = "en-IN-NeerjaNeural"
 LevelCallback = Callable[[float], None]
 
 
+def pick_microphone_device() -> tuple[Optional[int], Optional[str]]:
+    """Prefer a real capture device (array/mic) over Jack Mic or Sound Mapper."""
+    try:
+        import speech_recognition as sr
+    except ImportError:
+        return None, None
+    try:
+        names = sr.Microphone.list_microphone_names() or []
+    except Exception:
+        return None, None
+    if not names:
+        return None, None
+
+    def _score(name: str) -> int:
+        lower = name.lower()
+        if "mapper" in lower or "primary sound" in lower:
+            return -1
+        if "output" in lower and "mic" not in lower:
+            return -1
+        if "array" in lower:
+            return 3
+        if "jack" in lower:
+            return 0
+        if "mic" in lower:
+            return 2
+        return 1
+
+    ranked = sorted(enumerate(names), key=lambda item: _score(item[1]), reverse=True)
+    index, name = ranked[0]
+    if _score(name) < 0:
+        return None, names[0]
+    return index, name
+
+
 @dataclass(frozen=True)
 class ListenResult:
     ok: bool
@@ -266,12 +300,33 @@ class VoiceIO:
         except ImportError as exc:
             return ListenResult(ok=False, error=f"SpeechRecognition not installed: {exc}")
 
+        try:
+            import pyaudio  # noqa: F401
+        except ImportError as exc:
+            return ListenResult(
+                ok=False,
+                error=(
+                    "Microphone backend PyAudio is not installed. "
+                    f"Run '{sys.executable} -m pip install PyAudio'. ({exc})"
+                ),
+            )
+
+        device_index, device_name = pick_microphone_device()
+        if device_name is None:
+            return ListenResult(
+                ok=False,
+                error="No microphone was found. Plug one in, then allow LUNA to use it in Windows privacy settings.",
+            )
+
         recognizer = sr.Recognizer()
         recognizer.dynamic_energy_threshold = True
         recognizer.pause_threshold = 0.75
         recognizer.non_speaking_duration = 0.35
         try:
-            with sr.Microphone() as source:
+            kwargs = {}
+            if device_index is not None:
+                kwargs["device_index"] = device_index
+            with sr.Microphone(**kwargs) as source:
                 recognizer.adjust_for_ambient_noise(source, duration=0.7)
                 audio = recognizer.listen(
                     source, timeout=timeout, phrase_time_limit=phrase_time_limit
@@ -289,13 +344,17 @@ class VoiceIO:
                 )
             return ListenResult(ok=True, text=text.strip())
         except sr.WaitTimeoutError:
-            return ListenResult(ok=False, error="I didn’t hear anything. Click Speak and start talking.")
+            return ListenResult(
+                ok=False,
+                error="I didn’t hear anything. Click MIC, wait for Listening, then speak.",
+            )
         except sr.UnknownValueError:
             return ListenResult(ok=False, error="I couldn’t understand that. Try speaking clearly and a little slower.")
         except sr.RequestError as exc:
             return ListenResult(ok=False, error=f"Speech recognition service unavailable: {exc}")
         except Exception as exc:
-            return ListenResult(ok=False, error=f"Microphone error: {exc}")
+            hint = f" Using {device_name}." if device_name else ""
+            return ListenResult(ok=False, error=f"Microphone error:{hint} {exc}")
 
 
 def _play_mp3_with_levels(audio: bytes, emit_level: LevelCallback) -> None:

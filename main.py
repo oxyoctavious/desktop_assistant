@@ -76,7 +76,7 @@ class LunaAssistant:
             system=self.system,
         )
         self.telemetry = telemetry or SystemTelemetry()
-        self.timers = timers or TimerManager()
+        self.timers = timers or TimerManager(db_path=self.config.db_path, now_fn=self._now)
         self.knowledge = knowledge or LocalKnowledgeBase(root_dir=self.config.safe_files_dir)
         self.orchestrator = AIOrchestrator(
             self.brain, self.tools, max_tool_calls=self.config.max_tool_calls

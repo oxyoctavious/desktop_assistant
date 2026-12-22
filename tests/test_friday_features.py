@@ -60,9 +60,22 @@ def test_telemetry_snapshot_and_assistant_commands(tmp_path):
 
 
 def test_timer_parsing_and_trigger_callback(tmp_path):
+    now = datetime.datetime(2026, 12, 22, 13, 24)
     assert parse_timer_request("set timer for 5 minutes") == (300, "Timer")
     assert parse_timer_request("remind me in 10m to check build") == (600, "check build")
     assert parse_timer_request("pomodoro") == (1500, "Pomodoro focus session")
+    assert parse_timer_request("remind me at 7pm to stretch", now=now) == (
+        5 * 3600 + 36 * 60,
+        "stretch",
+    )
+    assert parse_timer_request("remind me tomorrow to call mom", now=now) == (
+        int((datetime.datetime(2026, 12, 23, 9, 0) - now).total_seconds()),
+        "call mom",
+    )
+    evening = datetime.datetime(2026, 12, 22, 20, 0)
+    secs, label = parse_timer_request("remind me at 7pm", now=evening)
+    assert label == "Reminder"
+    assert secs == int((datetime.datetime(2026, 12, 23, 19, 0) - evening).total_seconds())
 
     alerts = []
     tm = TimerManager(on_trigger=lambda msg: alerts.append(msg))
