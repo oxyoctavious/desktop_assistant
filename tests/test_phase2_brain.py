@@ -3,7 +3,7 @@
 import datetime
 from types import SimpleNamespace
 
-from luna.brain import COMPACT_SYSTEM_PROMPT, LunaBrain
+from luna.brain import COMPACT_SYSTEM_PROMPT, DEFAULT_MODELS, LunaBrain, pick_ollama_model
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
 from luna.router import LocalRouter, safe_calculate
@@ -28,6 +28,12 @@ def _make_fake_client(calls_log, reply_text="Short AI answer.", prompt_t=25, com
             self.chat = SimpleNamespace(completions=FakeCompletions())
 
     return lambda api_key, base_url, provider: FakeClient()
+
+
+def test_pick_ollama_model_prefers_capable_local_and_configured():
+    assert pick_ollama_model(["llama3.2:3b", "llama3.1:8b"]) == "llama3.1:8b"
+    assert pick_ollama_model(["llama3.2:3b"], configured="mistral:7b") == "mistral:7b"
+    assert pick_ollama_model([]) == DEFAULT_MODELS["ollama"]
 
 
 def test_router_handles_deterministic_queries_with_zero_tokens():

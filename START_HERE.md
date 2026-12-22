@@ -24,6 +24,21 @@ This starts the local Python assistant and Vite renderer, then opens the 3D inte
 
 Do not run `Gui.py` at the same time: only `renderer_app.py` owns port 8765.
 
+## Assistant quality
+
+LUNA prefers local Ollama when it is running (`LUNA_PROVIDER=auto`). It does not require a cloud key. Set these in `.env` if you want longer or shorter replies:
+
+```env
+LUNA_PROVIDER=auto
+# Leave empty to auto-pick a local Ollama model (8B/7B if installed, else llama3.2:3b)
+# LUNA_MODEL=llama3.1:8b
+LUNA_MAX_TOKENS=420
+LUNA_HISTORY_TURNS=10
+LUNA_MAX_TOOL_CALLS=4
+```
+
+A larger local model (8B+) still helps more than these knobs. Cloud keys are optional fallbacks, never forced.
+
 ## Voice (TTS)
 
 Replies use neural Microsoft Edge voices via `edge-tts` when the network is available, then Windows SAPI, then `pyttsx3`. Set these in `.env`:

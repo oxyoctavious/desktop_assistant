@@ -27,8 +27,9 @@ def test_config_handles_missing_env_safely(tmp_path, monkeypatch):
 
     cfg = LunaConfig.from_env(env_path=env_file)
     assert cfg.voice_pin is None
-    assert cfg.max_tokens == 180
-    assert cfg.history_turns == 6
+    assert cfg.max_tokens == 420
+    assert cfg.history_turns == 10
+    assert cfg.max_tool_calls == 4
     assert cfg.tts_engine == "auto"
     assert cfg.tts_voice == ""
     assert cfg.tts_rate == 1.0

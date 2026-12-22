@@ -71,7 +71,9 @@ class LunaAssistant:
         self.telemetry = telemetry or SystemTelemetry()
         self.timers = timers or TimerManager()
         self.knowledge = knowledge or LocalKnowledgeBase(root_dir=self.config.safe_files_dir)
-        self.orchestrator = AIOrchestrator(self.brain, self.tools)
+        self.orchestrator = AIOrchestrator(
+            self.brain, self.tools, max_tool_calls=self.config.max_tool_calls
+        )
 
     def _handle_memory_and_knowledge(self, query: str, lower: str) -> Optional[AssistantResponse]:
         # Long-term fact memory (0 tokens)
@@ -253,9 +255,13 @@ class LunaAssistant:
             if clip == "Clipboard is empty." or clip.startswith("Clipboard unavailable:"):
                 return AssistantResponse(clip)
             action = (
-                "Fix grammar and spelling concisely"
+                "Fix grammar and spelling. Keep the meaning; be useful, not terse."
                 if "fix" in lower
-                else ("Explain this code/text concisely" if "explain" in lower else "Summarize concisely in 2-3 bullets")
+                else (
+                    "Explain this code or text clearly, with the important details."
+                    if "explain" in lower
+                    else "Summarize in a few useful bullets."
+                )
             )
             reply = self.brain.ask(f"{action}:\n{clip}", use_cache=False)
             if reply.provider in ("none", "offline"):

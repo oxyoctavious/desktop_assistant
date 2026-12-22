@@ -11,7 +11,21 @@ from luna.memory import MemoryStore
 
 COMPACT_SYSTEM_PROMPT = (
     "You are Luna, a sharp tactical desktop AI assistant inspired by F.R.I.D.A.Y. "
-    "Respond calmly, clearly, and concisely in 1-3 short sentences unless asked for detail."
+    "Stay calm, precise, and useful. Answer in a few clear sentences; go longer when "
+    "the question needs steps, options, or explanation. Use known user facts when they "
+    "are relevant and mention them naturally. Prefer local tools over guessing. "
+    "If you are unsure, say so. Do not invent files, apps, or memories."
+)
+
+PREFERRED_OLLAMA_MODELS = (
+    "qwen2.5:14b",
+    "llama3.1:8b",
+    "qwen2.5:7b",
+    "mistral:7b",
+    "mistral",
+    "llama3.2:latest",
+    "llama3.2:3b",
+    "llama3.2",
 )
 
 DEFAULT_MODELS = {
@@ -34,17 +48,48 @@ class BrainReply:
     tool_calls: tuple = ()
 
 
-def is_ollama_running(base_url: str, timeout: float = 0.35) -> bool:
-    """Fast local check to see if Ollama is listening without spending tokens."""
+def _ollama_tags_url(base_url: str) -> str:
     tags_url = base_url.rstrip("/")
     if tags_url.endswith("/v1"):
         tags_url = tags_url[:-3]
-    tags_url = f"{tags_url}/api/tags"
+    return f"{tags_url}/api/tags"
+
+
+def is_ollama_running(base_url: str, timeout: float = 0.5) -> bool:
+    """Fast local check to see if Ollama is listening without spending tokens."""
     try:
-        with urllib.request.urlopen(tags_url, timeout=timeout) as resp:
+        with urllib.request.urlopen(_ollama_tags_url(base_url), timeout=timeout) as resp:
             return resp.status == 200
     except Exception:
         return False
+
+
+def list_ollama_models(base_url: str, timeout: float = 0.6) -> list[str]:
+    """Return installed Ollama model names, or an empty list if Ollama is down."""
+    try:
+        with urllib.request.urlopen(_ollama_tags_url(base_url), timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return []
+    names: list[str] = []
+    for item in payload.get("models") or []:
+        if isinstance(item, dict):
+            name = str(item.get("name") or "").strip()
+            if name:
+                names.append(name)
+    return names
+
+
+def pick_ollama_model(available: list[str], configured: str = "") -> str:
+    """Prefer a configured name, then a capable local model, then llama3.2:3b."""
+    chosen = (configured or "").strip()
+    if chosen:
+        return chosen
+    installed = [name for name in available if name]
+    for preferred in PREFERRED_OLLAMA_MODELS:
+        if preferred in installed:
+            return preferred
+    return installed[0] if installed else DEFAULT_MODELS["ollama"]
 
 
 class LunaBrain:
@@ -92,6 +137,11 @@ class LunaBrain:
 
         model = self.config.llm_model or DEFAULT_MODELS.get(pref, "gpt-4o-mini")
         if pref == "ollama":
+            if not self.config.llm_model and self._ollama_probe is is_ollama_running:
+                model = pick_ollama_model(
+                    list_ollama_models(self.config.ollama_base_url),
+                    self.config.llm_model,
+                )
             return ("ollama", model, "ollama", self.config.ollama_base_url)
         if pref == "huggingface":
             if not self.config.hf_token:
@@ -114,9 +164,13 @@ class LunaBrain:
     ) -> tuple[List[Dict[str, str]], bool]:
         base_prompt = system_prompt or COMPACT_SYSTEM_PROMPT
         active_context = self.memory.current_context
-        recalled = self.memory.recall_facts(query, limit=3, context=active_context)
+        recalled = self.memory.recall_facts(query, limit=5, context=active_context)
         if recalled:
-            sys_content = f"{base_prompt} Known user facts: {'; '.join(recalled)}."
+            fact_list = "; ".join(recalled)
+            sys_content = (
+                f"{base_prompt} Known user facts: {fact_list}. "
+                "Weave in a relevant fact when it helps; do not dump the whole list."
+            )
             if active_context != "general":
                 sys_content += f" Active user context: {active_context}."
         else:
@@ -153,8 +207,9 @@ class LunaBrain:
             hint = f" Did you mean '{suggestion}'?" if suggestion else ""
             return BrainReply(
                 text=(
-                    "Running in OpenAI-free offline mode."
-                    f"{hint} Say 'help' for local commands, or start Ollama / set HF_TOKEN for open AI chat."
+                    "No live model is connected. Start Ollama for local chat, or set HF_TOKEN / a Gemini key. "
+                    "I can still do time, math, tasks, notes, diagnostics, and remembered facts. "
+                    f"Say 'help' for local commands.{hint}"
                 ),
                 provider="offline",
                 model="local-router",

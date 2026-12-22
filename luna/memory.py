@@ -30,7 +30,7 @@ class MemoryFact:
 class MemoryStore:
     """Stores bounded conversation turns, cached AI replies, and token metrics."""
 
-    def __init__(self, db_path: Path, max_history_turns: int = 6) -> None:
+    def __init__(self, db_path: Path, max_history_turns: int = 10) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.max_history_turns = max_history_turns
@@ -311,6 +311,10 @@ class MemoryStore:
             )
         return f"Remembered: {clean}" if scope == "general" else f"Remembered ({scope}): {clean}"
 
+    @staticmethod
+    def _looks_personal(query: str) -> bool:
+        return bool(re.search(r"\b(my|mine|i|i'm|i've|me|prefer|remember)\b", query.lower()))
+
     def recall_facts(self, query: str, limit: int = 3, context: Optional[str] = None) -> List[str]:
         q_kw = self._extract_keywords(query)
         scope = self._normalize_context(context or self.current_context)
@@ -332,7 +336,11 @@ class MemoryStore:
             if overlap > 0:
                 scored.append((overlap, fact_text))
         scored.sort(key=lambda item: item[0], reverse=True)
-        return [item[1] for item in scored[:limit]]
+        if scored:
+            return [item[1] for item in scored[:limit]]
+        if self._looks_personal(query):
+            return [r[0] for r in rows[: min(2, limit)]]
+        return []
 
     def list_facts(self, context: Optional[str] = None) -> List[str]:
         scope = self._normalize_context(context or self.current_context)

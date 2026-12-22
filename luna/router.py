@@ -168,8 +168,8 @@ class LocalRouter:
                 "help",
                 (
                     "I can run live PC diagnostics, morning briefings, coding mode, timers/pomodoro, "
-                    "clipboard AI, tasks/notes, math, app/web control, and open AI chat (Ollama/HF) "
-                    "without OpenAI. Say 'usage' for token stats or 'reset chat' to clear."
+                    "clipboard AI, tasks/notes, math, app/web control, remembered facts, and local "
+                    "Ollama chat when it is running. Say 'usage' for token stats or 'reset chat' to clear."
                 ),
             )
 

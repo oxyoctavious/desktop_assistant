@@ -25,8 +25,9 @@ class LunaConfig:
     voice_pin: Optional[str] = None
     auth_timeout_seconds: int = 300
     max_auth_attempts: int = 3
-    max_tokens: int = 180
-    history_turns: int = 6
+    max_tokens: int = 420
+    history_turns: int = 10
+    max_tool_calls: int = 4
     db_path: Path = BASE_DIR / "data" / "luna.db"
     safe_files_dir: Path = BASE_DIR / "data" / "notes"
     tts_engine: str = "auto"
@@ -44,15 +45,19 @@ class LunaConfig:
         provider = os.getenv("LUNA_PROVIDER", "auto").strip().lower() or "auto"
         model = os.getenv("LUNA_MODEL", "").strip()
 
-        def _int_env(name: str, default: int) -> int:
+        def _int_env(name: str, default: int, minimum: int = 1, maximum: Optional[int] = None) -> int:
             raw = os.getenv(name)
             if not raw:
                 return default
             try:
                 value = int(raw.strip())
-                return value if value > 0 else default
             except ValueError:
                 return default
+            if value < minimum:
+                return default
+            if maximum is not None and value > maximum:
+                return maximum
+            return value
 
         db_raw = os.getenv("LUNA_DB_PATH", "").strip()
         db_path = Path(db_raw) if db_raw else (BASE_DIR / "data" / "luna.db")
@@ -91,8 +96,9 @@ class LunaConfig:
             voice_pin=pin,
             auth_timeout_seconds=_int_env("AUTH_TIMEOUT_SECONDS", 300),
             max_auth_attempts=_int_env("MAX_AUTH_ATTEMPTS", 3),
-            max_tokens=_int_env("LUNA_MAX_TOKENS", 180),
-            history_turns=_int_env("LUNA_HISTORY_TURNS", 6),
+            max_tokens=_int_env("LUNA_MAX_TOKENS", 420, minimum=64, maximum=2048),
+            history_turns=_int_env("LUNA_HISTORY_TURNS", 10, minimum=2, maximum=24),
+            max_tool_calls=_int_env("LUNA_MAX_TOOL_CALLS", 4, minimum=1, maximum=8),
             db_path=db_path,
             safe_files_dir=safe_files_dir,
             tts_engine=tts_engine,

@@ -291,7 +291,20 @@ class ToolRegistry:
         lower = query.lower()
         schemas: List[Dict[str, Any]] = []
 
-        if any(w in lower for w in ("task", "todo", "to-do", "remind", "reminder")):
+        if any(
+            w in lower
+            for w in (
+                "task",
+                "todo",
+                "to-do",
+                "to do",
+                "remind",
+                "reminder",
+                "on my list",
+                "what's next",
+                "whats next",
+            )
+        ):
             schemas.extend(
                 [
                     {
@@ -312,6 +325,18 @@ class ToolRegistry:
                             "name": "list_tasks",
                             "description": "List pending tasks.",
                             "parameters": {"type": "object", "properties": {}},
+                        },
+                    },
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": "complete_task",
+                            "description": "Mark a pending task as done by numeric id.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {"task_id": {"type": "integer"}},
+                                "required": ["task_id"],
+                            },
                         },
                     },
                 ]
@@ -388,7 +413,10 @@ class ToolRegistry:
                 }
             )
 
-        if any(w in lower for w in ("search", "latest", "who is", "news", "lookup")):
+        if any(
+            w in lower
+            for w in ("search", "latest", "who is", "news", "lookup", "look up", "define ")
+        ):
             schemas.append(
                 {
                     "type": "function",
