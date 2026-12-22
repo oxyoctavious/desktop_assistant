@@ -29,6 +29,9 @@ def test_config_handles_missing_env_safely(tmp_path, monkeypatch):
     assert cfg.voice_pin is None
     assert cfg.max_tokens == 180
     assert cfg.history_turns == 6
+    assert cfg.tts_engine == "auto"
+    assert cfg.tts_voice == ""
+    assert cfg.tts_rate == 1.0
 
 
 def test_auth_success_expiry_and_lockout():

@@ -399,7 +399,7 @@ def run_text_cli(assistant: LunaAssistant) -> None:
 def run_voice_cli(assistant: LunaAssistant) -> None:
     from luna.voice import VoiceIO
 
-    voice = VoiceIO(enabled_tts=True)
+    voice = VoiceIO.from_config(assistant.config, enabled_tts=True)
 
     def say(message: str) -> None:
         print(f"Luna: {message}")

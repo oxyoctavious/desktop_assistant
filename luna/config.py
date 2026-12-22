@@ -29,6 +29,9 @@ class LunaConfig:
     history_turns: int = 6
     db_path: Path = BASE_DIR / "data" / "luna.db"
     safe_files_dir: Path = BASE_DIR / "data" / "notes"
+    tts_engine: str = "auto"
+    tts_voice: str = ""
+    tts_rate: float = 1.0
 
     @classmethod
     def from_env(cls, env_path: Optional[Path] = None) -> "LunaConfig":
@@ -57,6 +60,22 @@ class LunaConfig:
         files_raw = os.getenv("LUNA_FILES_DIR", "").strip()
         safe_files_dir = Path(files_raw) if files_raw else (BASE_DIR / "data" / "notes")
 
+        def _float_env(name: str, default: float) -> float:
+            raw = os.getenv(name)
+            if not raw:
+                return default
+            try:
+                value = float(raw.strip())
+            except ValueError:
+                return default
+            if value <= 0:
+                return default
+            return min(2.0, max(0.5, value))
+
+        tts_engine = os.getenv("LUNA_TTS_ENGINE", "auto").strip().lower() or "auto"
+        if tts_engine not in ("auto", "edge", "sapi"):
+            tts_engine = "auto"
+
         return cls(
             openai_api_key=os.getenv("OPENAI_API_KEY", "").strip() or None,
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip() or None,
@@ -76,4 +95,7 @@ class LunaConfig:
             history_turns=_int_env("LUNA_HISTORY_TURNS", 6),
             db_path=db_path,
             safe_files_dir=safe_files_dir,
+            tts_engine=tts_engine,
+            tts_voice=os.getenv("LUNA_TTS_VOICE", "").strip(),
+            tts_rate=_float_env("LUNA_TTS_RATE", 1.0),
         )

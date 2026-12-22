@@ -10,15 +10,25 @@ from typing import Any
 class RendererBridge:
     """Broadcast small UI events to renderer tabs connected on loopback."""
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 8765, on_message=None) -> None:
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 8765,
+        on_message=None,
+        bind: bool = True,
+    ) -> None:
         self.host = host
         self.port = port
         self.on_message = on_message
+        self.bind = bind
         self._clients: set[Any] = set()
         self._lock = threading.Lock()
         self._server = None
         self._ready = threading.Event()
         self.last_error = ""
+        if not bind:
+            self._ready.set()
+            return
         self._thread = threading.Thread(target=self._run, name="luna-renderer-bridge", daemon=True)
         self._thread.start()
 
@@ -29,6 +39,16 @@ class RendererBridge:
             self._server = serve(self._handle_client, self.host, self.port)
             self._ready.set()
             self._server.serve_forever()
+        except OSError as exc:
+            detail = str(exc)
+            if "10048" in detail or getattr(exc, "winerror", None) == 10048:
+                self.last_error = (
+                    f"Port {self.port} is already in use. Stop the other LUNA process "
+                    f"(Gui.py or a leftover renderer_app.py) and retry. ({exc})"
+                )
+            else:
+                self.last_error = detail
+            self._ready.set()
         except Exception as exc:
             self.last_error = str(exc)
             self._ready.set()
@@ -38,6 +58,8 @@ class RendererBridge:
         if not self._ready.wait(timeout):
             self.last_error = f"WebSocket server did not start within {timeout:g} seconds."
             return False
+        if not self.bind:
+            return True
         return self._server is not None and not self.last_error
 
     def _handle_client(self, websocket: Any) -> None:
@@ -45,14 +67,28 @@ class RendererBridge:
             self._clients.add(websocket)
         try:
             for message in websocket:
-                if self.on_message is not None:
-                    try:
-                        self.on_message(json.loads(message))
-                    except (json.JSONDecodeError, TypeError):
-                        continue
+                if self.on_message is None:
+                    continue
+                try:
+                    event = json.loads(message)
+                except (json.JSONDecodeError, TypeError):
+                    continue
+                # Dispatch off the receive thread so publish() can send on this socket.
+                threading.Thread(
+                    target=self._dispatch,
+                    args=(event,),
+                    daemon=True,
+                    name="luna-bridge-dispatch",
+                ).start()
         finally:
             with self._lock:
                 self._clients.discard(websocket)
+
+    def _dispatch(self, event: Any) -> None:
+        try:
+            self.on_message(event)
+        except Exception as exc:
+            self.last_error = f"Handler failed: {exc}"
 
     def publish(self, event_type: str, **data: Any) -> None:
         payload = json.dumps({"source": "luna", "type": event_type, **data}, ensure_ascii=False)
@@ -61,7 +97,7 @@ class RendererBridge:
         stale = []
         for client in clients:
             try:
-                client.send(payload, timeout=0.2)
+                client.send(payload)
             except Exception:
                 stale.append(client)
         if stale:

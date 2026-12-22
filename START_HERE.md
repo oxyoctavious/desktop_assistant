@@ -22,6 +22,30 @@ py renderer_app.py
 
 This starts the local Python assistant and Vite renderer, then opens the 3D interface in the browser. Use the message field for text, **MIC** for speech input, and review the transcript before sending it. The Python assistant needs at least one configured AI provider for open-ended AI chat; local commands work without one.
 
+Do not run `Gui.py` at the same time: only `renderer_app.py` owns port 8765.
+
+## Voice (TTS)
+
+Replies use neural Microsoft Edge voices via `edge-tts` when the network is available, then Windows SAPI, then `pyttsx3`. Set these in `.env`:
+
+```env
+# auto (default) | edge | sapi
+LUNA_TTS_ENGINE=auto
+# Edge short name, e.g. en-IN-NeerjaNeural, en-US-JennyNeural, en-GB-SoniaNeural
+# For SAPI-only, a substring of the Windows voice, e.g. zira, david
+LUNA_TTS_VOICE=en-IN-NeerjaNeural
+# 0.5–2.0, where 1.0 is the engine default
+LUNA_TTS_RATE=1.0
+```
+
+List Edge voices (after `pip install -r requirements.txt`):
+
+```powershell
+py -m edge_tts --list-voices
+```
+
+Filter to English: `py -m edge_tts --list-voices | findstr /i "en-"`
+
 ## If startup reports a missing Python package
 
 Install the requirements using the same interpreter used to launch LUNA:

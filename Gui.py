@@ -221,8 +221,8 @@ class LunaGUI:
     ) -> None:
         self.root = root
         self.assistant = assistant or LunaAssistant(require_wake_word=False)
-        self.voice = voice or VoiceIO()
-        self.renderer = RendererBridge()
+        self.voice = voice or VoiceIO.from_config(self.assistant.config)
+        self.renderer = RendererBridge(bind=False)
         self.face_only = face_only
         self._enable_telemetry_poll = enable_telemetry_poll
         self._telemetry_after_id: Optional[str] = None
