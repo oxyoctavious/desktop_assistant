@@ -118,6 +118,19 @@ def _norm_unit(u: str) -> str:
     return u
 
 
+def matches_fuzzy_phrase(query: str, phrases: tuple[str, ...], cutoff: float = 0.8) -> bool:
+    """Match a short phrase with minor spelling or speech-recognition errors."""
+    normalized = re.sub(r"[^\w\s]", "", query.lower()).split()
+    if not normalized:
+        return False
+    candidate = " ".join(normalized)
+    return any(
+        len(normalized) == len(phrase.split())
+        and difflib.SequenceMatcher(None, candidate, phrase).ratio() >= cutoff
+        for phrase in phrases
+    )
+
+
 def convert_units(expr: str) -> Optional[str]:
     """Deterministic unit conversions with 0 LLM tokens."""
     m = _UNIT_PATTERN.match(expr.strip().lower())
@@ -197,16 +210,11 @@ class LocalRouter:
     def route(self, query: str) -> RouteResult:
         text = query.strip()
         lower = text.lower().rstrip(".!?")
-
-        if lower in ("hi", "hello", "hey", "good morning", "good evening", "good afternoon"):
-            return RouteResult(True, "greeting", "Hello! How can I help you?")
-
-        if lower in ("how are you", "how are you doing", "how r u"):
-            return RouteResult(True, "smalltalk", "I'm doing great and ready to help!")
-
-        if lower in (
+        identity_phrases = (
             "who are you",
             "what is your name",
+            "what's your name",
+            "whats your name",
             "introduce yourself",
             "what is your usecase",
             "what's your usecase",
@@ -214,7 +222,15 @@ class LocalRouter:
             "what is your use case",
             "what's your use case",
             "what is your use-case",
-        ) or ("your" in lower and ("usecase" in lower or "use case" in lower or "use-case" in lower)):
+        )
+
+        if lower in ("hi", "hello", "hey", "good morning", "good evening", "good afternoon"):
+            return RouteResult(True, "greeting", "Hello! How can I help you?")
+
+        if lower in ("how are you", "how are you doing", "how r u"):
+            return RouteResult(True, "smalltalk", "I'm doing great and ready to help!")
+
+        if lower in identity_phrases or matches_fuzzy_phrase(text, identity_phrases):
             return RouteResult(
                 True,
                 "identity",
@@ -309,6 +325,20 @@ def is_hard_query(query: str) -> bool:
         return True
     if lower.startswith(_HARD_PREFIXES):
         return True
-    if "?" in text and len(lower.split()) >= 6:
+    words = lower.split()
+    hard_starters = (
+        "who is", "who are", "who was", "who were", "who invented",
+        "who created", "who won", "what is", "what are", "what's", "whats",
+        "why", "how does", "how did", "how do", "explain", "define",
+        "where is", "when did", "when was",
+    )
+    for count in (1, 2):
+        if len(words) >= count and matches_fuzzy_phrase(
+            " ".join(words[:count]),
+            tuple(starter for starter in hard_starters if len(starter.split()) == count),
+            cutoff=0.76,
+        ):
+            return True
+    if "?" in text and len(words) >= 3:
         return True
     return False

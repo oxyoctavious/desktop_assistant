@@ -25,6 +25,8 @@ def test_hard_query_classifier_keeps_local_and_sensitive_offline():
     assert is_sensitive_query("lock screen")
     assert is_sensitive_query("what is the pin")
     assert not is_hard_query("please shutdown now")
+    assert is_hard_query("who iz Shard")
+    assert is_hard_query("wht is the capital of France?")
     assert is_hard_query("who invented Python?")
     assert is_hard_query("what is the capital of France")
     assert is_hard_query("latest news about SpaceX")
@@ -111,6 +113,16 @@ def test_hard_query_uses_web_then_openai_when_ollama_is_down(tmp_path):
     assert "pytest" not in calls[0]["messages"][0]["content"]
     assert "9999" not in user_msg
     assert mem.get_recent_messages() == []
+
+
+def test_misspelled_short_question_uses_web_and_typo_aware_prompt(tmp_path):
+    assistant, calls, looked_up, _mem = _assistant(tmp_path, probe=lambda _: False)
+
+    reply = assistant.handle_input("who iz Shard")
+
+    assert looked_up == ["who iz Shard"]
+    assert reply.text == "Paris, according to the web evidence."
+    assert "speech-recognition" in calls[0]["messages"][0]["content"]
 
 
 def test_hard_query_does_not_send_pin_or_lock_to_the_web(tmp_path):

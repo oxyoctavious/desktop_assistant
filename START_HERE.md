@@ -12,7 +12,7 @@ npm.cmd install
 cd ..
 ```
 
-If `.venv` already exists, skip its creation. The browser interface displays a continuously rotating word-cloud sphere with particles that react to LUNA's replies and your pointer. The older model assets remain in `renderer\public\models\` but are not used by this interface.
+If `.venv` already exists, skip its creation. The browser interface opens with an animated particle orb; its color and movement respond to LUNA's listening, thinking, and speaking states, replies, and pointer movement. Use the compact message bar to chat or start voice input. The older model assets remain in `renderer\public\models\` but are not used by this interface.
 
 ## Start LUNA
 

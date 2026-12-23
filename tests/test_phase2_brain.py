@@ -53,6 +53,15 @@ def test_router_handles_deterministic_queries_with_zero_tokens():
     assert identity.handled and "Luna" in identity.response
 
 
+def test_router_recognizes_identity_questions_with_small_typos():
+    router = LocalRouter()
+
+    reply = router.route("wat is yor nam?")
+
+    assert reply.handled and reply.intent == "identity"
+    assert "Luna" in reply.response
+
+
 def test_memory_sliding_window_and_cache(tmp_path):
     db = tmp_path / "test.db"
     mem = MemoryStore(db_path=db, max_history_turns=2)

@@ -12,7 +12,7 @@ from luna.config import LunaConfig
 from luna.knowledge import LocalKnowledgeBase
 from luna.memory import MemoryStore
 from luna.orchestrator import AIOrchestrator
-from luna.router import LocalRouter, is_hard_query, is_sensitive_query
+from luna.router import LocalRouter, is_hard_query, is_sensitive_query, matches_fuzzy_phrase
 from luna.system_ops import SystemController
 from luna.telemetry import SystemTelemetry
 from luna.timers import TimerManager
@@ -194,6 +194,24 @@ class LunaAssistant:
             return AssistantResponse(timer_reply)
 
         # Live PC Telemetry (0 tokens)
+        system_info_phrases = (
+            "system info",
+            "system information",
+            "system specs",
+            "pc info",
+            "pc information",
+            "pc specs",
+            "computer info",
+            "computer information",
+            "computer specs",
+            "what is my system info",
+            "what is my system information",
+            "what are my system specs",
+            "show system info",
+            "show system information",
+            "show pc info",
+            "show computer info",
+        )
         if lower in (
             "diagnostics",
             "system status",
@@ -201,7 +219,7 @@ class LunaAssistant:
             "status report",
             "telemetry",
             "hardware status",
-        ):
+        ) or matches_fuzzy_phrase(lower, system_info_phrases):
             return AssistantResponse(self.telemetry.format_report(check_network=True))
 
         if lower in ("cpu", "cpu usage", "check cpu"):

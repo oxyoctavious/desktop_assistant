@@ -3,411 +3,157 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LUNA · Intelligence Field</title>
+    <meta name="theme-color" content="#020308" />
+    <title>LUNA</title>
     <style>
       :root {
         color-scheme: dark;
         font-family: Inter, "Segoe UI", sans-serif;
-        --cyan: #5cefff;
-        --teal: #3ee6c4;
-        --ink: #e7fbff;
-        --muted: rgba(166, 214, 224, .62);
-        --panel: rgba(3, 10, 14, .82);
-        --line: rgba(92, 239, 255, .34);
-        --dock-pad: 16px;
+        --line: rgba(139, 157, 218, .2);
+        --panel: rgba(5, 7, 14, .78);
       }
       * { box-sizing: border-box; }
-      html, body { height: 100%; }
+      html, body { width: 100%; height: 100%; }
       body {
         margin: 0;
         min-height: 100vh;
         min-height: 100dvh;
         overflow: hidden;
-        color: var(--ink);
         background:
-          radial-gradient(ellipse at 50% 42%, rgba(0, 90, 110, .22), transparent 42%),
-          radial-gradient(ellipse at 50% 58%, #061016 0%, #03080c 52%, #010204 100%);
+          radial-gradient(ellipse at 50% 48%, rgba(39, 47, 103, .12), transparent 36%),
+          radial-gradient(ellipse at center, #070911 0%, #020308 60%, #010204 100%);
       }
-      body::before {
+      #stage { position: fixed; inset: 0; }
+      #stage canvas { display: block; }
+      .composer {
         position: fixed;
-        inset: 0;
         z-index: 1;
-        pointer-events: none;
-        content: "";
-        opacity: .22;
-        background-image:
-          linear-gradient(rgba(92, 239, 255, .07) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(92, 239, 255, .05) 1px, transparent 1px);
-        background-size: 42px 42px;
-        mask-image: radial-gradient(ellipse at center, #000 8%, transparent 74%);
-      }
-      .scanlines {
-        position: fixed;
-        inset: 0;
-        z-index: 2;
-        pointer-events: none;
-        opacity: .18;
-        background: repeating-linear-gradient(
-          to bottom,
-          transparent 0 2px,
-          rgba(0, 8, 12, .55) 2px 3px
-        );
-        mix-blend-mode: overlay;
-        animation: scan-drift 10s linear infinite;
-      }
-      @keyframes scan-drift {
-        from { transform: translateY(0); }
-        to { transform: translateY(3px); }
-      }
-      .frame { position: fixed; inset: 10px; z-index: 4; pointer-events: none; }
-      .frame span {
-        position: absolute;
-        width: 28px;
-        height: 28px;
-        border-color: rgba(92, 239, 255, .55);
-        border-style: solid;
-        border-width: 0;
-      }
-      .frame .tl { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
-      .frame .tr { top: 0; right: 0; border-top-width: 1px; border-right-width: 1px; }
-      .frame .bl { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
-      .frame .br { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
-      #stage { position: fixed; inset: 0; z-index: 0; }
-      canvas { display: block; }
-      .hud {
-        position: fixed;
-        z-index: 5;
-        top: 18px;
-        left: 28px;
-        right: 28px;
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 12px;
-        pointer-events: none;
-      }
-      .brand-lockup { display: flex; align-items: center; gap: 12px; min-width: 0; }
-      .brand-mark {
-        position: relative;
-        flex: 0 0 auto;
-        width: 36px;
-        height: 36px;
-        border: 1px solid rgba(92, 239, 255, .55);
-        border-radius: 50%;
-        box-shadow: 0 0 22px rgba(92, 239, 255, .22), inset 0 0 14px rgba(62, 230, 196, .16);
-      }
-      .brand-mark::before, .brand-mark::after {
-        position: absolute;
-        inset: 6px;
-        border: 1px solid rgba(92, 239, 255, .7);
-        border-radius: 50%;
-        content: "";
-      }
-      .brand-mark::before { animation: ring-spin 14s linear infinite; border-right-color: transparent; }
-      .brand-mark::after {
-        inset: 13px;
-        border: 0;
-        background: var(--cyan);
-        box-shadow: 0 0 12px var(--cyan);
-      }
-      @keyframes ring-spin { to { transform: rotate(360deg); } }
-      .brand-copy { display: grid; gap: 3px; min-width: 0; }
-      .brand {
-        color: #f2feff;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: .28em;
-        text-transform: uppercase;
-      }
-      .brand-subtitle {
-        color: var(--muted);
-        font: 9px "Segoe UI", sans-serif;
-        letter-spacing: .18em;
-        text-transform: uppercase;
-        white-space: nowrap;
-      }
-      .header-status {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        align-items: center;
-        gap: 8px;
-        max-width: min(720px, 62vw);
-      }
-      .chip, .state, .connection {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 32px;
-        padding: 0 11px;
-        border: 1px solid rgba(92, 239, 255, .22);
-        border-radius: 999px;
-        background: rgba(4, 14, 18, .78);
-        color: var(--cyan);
-        font: 700 9px Consolas, monospace;
-        letter-spacing: .14em;
-        text-transform: uppercase;
-        backdrop-filter: blur(12px);
-        white-space: nowrap;
-      }
-      .state::before, .connection::before {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: currentColor;
-        box-shadow: 0 0 10px currentColor;
-        content: "";
-      }
-      .state[data-state="listening"] { color: #6dffc4; border-color: rgba(109, 255, 196, .5); }
-      .state[data-state="thinking"] { color: #d7a6ff; border-color: rgba(215, 166, 255, .5); }
-      .state[data-state="speaking"] { color: var(--cyan); border-color: rgba(92, 239, 255, .55); }
-      .state[data-state="alert"] { color: #ffb978; border-color: rgba(255, 185, 120, .48); }
-      .connection { color: #e9a44f; }
-      .chip.dim { color: var(--muted); }
-      .dock {
-        position: fixed;
-        z-index: 5;
         left: 50%;
-        bottom: var(--dock-pad);
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-        width: min(820px, calc(100vw - 32px));
-        transform: translateX(-50%);
-        pointer-events: none;
-      }
-      .dock > * { pointer-events: auto; }
-      .caption {
-        max-height: min(18vh, 148px);
-        padding: 11px 20px;
-        overflow: auto;
-        border: 1px solid rgba(92, 239, 255, .16);
-        border-left: 2px solid rgba(92, 239, 255, .55);
-        border-radius: 12px;
-        background: linear-gradient(100deg, rgba(3, 12, 16, .78), rgba(3, 12, 16, .28));
-        color: #d9f7ff;
-        font-size: clamp(13px, 1.5vw, 16px);
-        line-height: 1.5;
-        text-align: center;
-        text-shadow: 0 0 22px rgba(92, 239, 255, .28);
-        backdrop-filter: blur(12px);
-      }
-      .work-actions, .modes {
-        display: flex;
-        justify-content: center;
-        gap: 8px;
-        overflow-x: auto;
-        scrollbar-width: none;
-      }
-      .work-actions::-webkit-scrollbar, .modes::-webkit-scrollbar { display: none; }
-      .work-actions button, .modes button {
-        flex: 0 0 auto;
-        padding: 8px 14px;
-        border: 1px solid rgba(92, 239, 255, .18);
-        border-radius: 999px;
-        background: rgba(5, 16, 20, .84);
-        color: #b7d8e0;
-        font: 11px "Segoe UI", sans-serif;
-        cursor: pointer;
-        backdrop-filter: blur(12px);
-        transition: border-color .2s, color .2s, background .2s, transform .2s, box-shadow .2s;
-      }
-      .work-actions button:hover, .modes button:hover {
-        transform: translateY(-1px);
-        border-color: rgba(92, 239, 255, .65);
-        background: rgba(8, 32, 40, .94);
-        color: #eefcff;
-      }
-      .modes button[aria-selected="true"] {
-        border-color: rgba(92, 239, 255, .8);
-        background: rgba(12, 48, 56, .95);
-        color: #e7fdff;
-        box-shadow: 0 0 16px rgba(92, 239, 255, .18);
-      }
-      .controls {
+        bottom: max(24px, env(safe-area-inset-bottom));
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 7px 8px 7px 10px;
+        width: min(560px, calc(100vw - 32px));
+        padding: 7px;
+        transform: translate(-50%, 12px);
         border: 1px solid var(--line);
         border-radius: 999px;
         background: var(--panel);
-        box-shadow: 0 18px 60px rgba(0, 0, 0, .56), 0 0 42px rgba(60, 210, 230, .12);
-        backdrop-filter: blur(18px);
+        box-shadow: 0 16px 54px rgba(0, 0, 0, .46), 0 0 40px rgba(92, 112, 232, .07);
+        opacity: 0;
+        animation: composer-enter .8s 1.25s ease-out forwards;
+        backdrop-filter: blur(16px);
       }
-      .sparkle, .icon-btn, .send-btn {
+      .composer input {
+        min-width: 0;
+        flex: 1;
+        padding: 12px 10px;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: #e8eaff;
+        font: 14px "Segoe UI", sans-serif;
+      }
+      .composer input::placeholder { color: rgba(184, 191, 219, .48); }
+      .composer button {
         display: inline-flex;
+        flex: 0 0 auto;
         align-items: center;
         justify-content: center;
-        gap: 6px;
-        flex: 0 0 auto;
         height: 42px;
         border-radius: 999px;
         cursor: pointer;
+        transition: filter .18s ease, transform .18s ease;
       }
-      .sparkle {
-        width: 36px;
-        border: 0;
-        background: transparent;
-        color: var(--cyan);
-      }
-      .sparkle svg, .icon-btn svg, .send-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-      .controls input {
-        min-width: 0;
-        flex: 1;
-        padding: 12px 8px;
-        outline: none;
-        border: 0;
-        background: transparent;
-        color: #e8fbff;
-        font: 14px "Segoe UI", sans-serif;
-      }
-      .controls input::placeholder { color: rgba(166, 214, 224, .45); }
-      .waveform {
-        width: 72px;
-        height: 28px;
-        flex: 0 0 auto;
-      }
-      .icon-btn {
-        min-width: 42px;
-        padding: 0 12px;
-        border: 1px solid rgba(92, 239, 255, .28);
-        background: rgba(10, 28, 34, .92);
-        color: #9af4ee;
-        font: 700 10px Consolas, monospace;
-        letter-spacing: .08em;
-      }
-      .icon-btn[aria-pressed="true"] {
-        border-color: rgba(109, 255, 196, .7);
-        color: #6dffc4;
-        box-shadow: 0 0 18px rgba(109, 255, 196, .25);
-      }
-      .send-btn {
-        padding: 0 16px;
-        border: 1px solid rgba(92, 239, 255, .72);
-        background: linear-gradient(135deg, #9af7ff, #4ad7c8);
-        color: #042018;
-        font: 700 11px Consolas, monospace;
-        letter-spacing: .1em;
-      }
-      .icon-btn:hover, .send-btn:hover, .sparkle:hover { filter: brightness(1.08); transform: translateY(-1px); }
-      .controls:focus-within {
-        border-color: rgba(92, 239, 255, .72);
-        box-shadow: 0 18px 60px rgba(0, 0, 0, .56), 0 0 46px rgba(60, 210, 230, .22);
-      }
-      .controls input:focus, .controls input:focus-visible { outline: none; }
-      .work-actions button:focus-visible,
-      .modes button:focus-visible,
-      .controls button:focus-visible {
-        outline: 2px solid var(--cyan);
+      .composer button:hover { filter: brightness(1.12); transform: translateY(-1px); }
+      .composer button:focus-visible, .composer input:focus-visible {
+        outline: 2px solid #a79aff;
         outline-offset: 3px;
+      }
+      .mic {
+        width: 42px;
+        border: 1px solid rgba(143, 157, 222, .22);
+        background: rgba(13, 16, 30, .9);
+        color: #c7caff;
+      }
+      .mic[aria-pressed="true"] {
+        border-color: rgba(102, 255, 195, .7);
+        color: #72ffc5;
+        box-shadow: 0 0 18px rgba(102, 255, 195, .2);
+      }
+      .mic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+      .send {
+        padding: 0 17px;
+        border: 1px solid rgba(174, 155, 255, .55);
+        background: linear-gradient(135deg, #d0b9ff, #939bff);
+        color: #111020;
+        font: 700 10px Consolas, monospace;
+        letter-spacing: .1em;
       }
       #error {
         position: fixed;
-        z-index: 6;
-        top: 78px;
+        z-index: 2;
+        bottom: calc(max(24px, env(safe-area-inset-bottom)) + 64px);
         left: 50%;
-        max-width: min(600px, 86vw);
+        max-width: min(560px, calc(100vw - 32px));
         transform: translateX(-50%);
         color: #ffc18e;
         font: 12px "Segoe UI", sans-serif;
         text-align: center;
       }
-      @media (prefers-reduced-motion: reduce) {
-        *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+      #response {
+        position: fixed;
+        z-index: 1;
+        right: 50%;
+        bottom: calc(max(24px, env(safe-area-inset-bottom)) + 76px);
+        width: min(560px, calc(100vw - 40px));
+        max-height: min(22vh, 160px);
+        overflow-y: auto;
+        transform: translateX(50%);
+        color: rgba(230, 233, 255, .9);
+        font: 14px/1.55 "Segoe UI", sans-serif;
+        text-align: center;
+        text-shadow: 0 2px 14px rgba(0, 0, 0, .95);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity .2s ease;
+        scrollbar-width: thin;
       }
-      @media (max-width: 900px) {
-        .chip-core, .chip-context { display: none; }
-        .header-status { max-width: 70vw; }
-      }
-      @media (max-width: 760px) {
-        .hud { top: 12px; left: 14px; right: 14px; }
-        .dock { width: calc(100vw - 20px); --dock-pad: 12px; gap: 8px; }
-        .caption { padding: 9px 14px; max-height: 16vh; }
-        .waveform { display: none; }
-        .brand-subtitle { letter-spacing: .1em; }
+      #response.visible { opacity: 1; visibility: visible; }
+      @keyframes composer-enter {
+        to { opacity: 1; transform: translate(-50%, 0); }
       }
       @media (max-width: 620px) {
-        .brand-mark { width: 28px; height: 28px; }
-        .brand-mark::before { inset: 5px; }
-        .brand-mark::after { inset: 10px; }
-        .brand { font-size: 10px; letter-spacing: .16em; }
-        .brand-subtitle { display: none; }
-        .chip, .state, .connection { min-height: 28px; padding: 0 8px; font-size: 8px; letter-spacing: .08em; }
-        .work-actions { justify-content: flex-start; }
-        .btn-label { display: none; }
-        .icon-btn { padding: 0; width: 42px; }
-        .send-btn { padding: 0 12px; }
-        .sparkle { width: 28px; }
+        .composer { bottom: max(14px, env(safe-area-inset-bottom)); width: calc(100vw - 24px); }
+        .composer input { padding-inline: 6px; font-size: 13px; }
+        .send { padding-inline: 13px; }
+        #error { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); }
+        #response {
+          bottom: calc(max(14px, env(safe-area-inset-bottom)) + 72px);
+          width: calc(100vw - 32px);
+          font-size: 13px;
+        }
       }
-      @media (max-width: 390px) {
-        .connection { font-size: 0; gap: 0; padding: 0 8px; }
-        .chip-latency { display: none; }
-      }
-      @media (max-height: 700px) {
-        .caption { max-height: 12vh; padding: 8px 12px; }
-        .dock { gap: 7px; --dock-pad: 10px; }
-        .work-actions button, .modes button { padding: 6px 11px; }
+      @media (prefers-reduced-motion: reduce) {
+        .composer { transform: translate(-50%, 0); opacity: 1; animation: none; }
+        .composer button { transition: none; }
       }
     </style>
   </head>
   <body>
-    <div class="scanlines" aria-hidden="true"></div>
-    <div class="frame" aria-hidden="true">
-      <span class="tl"></span><span class="tr"></span>
-      <span class="bl"></span><span class="br"></span>
-    </div>
     <div id="stage"></div>
-    <header class="hud">
-      <div class="brand-lockup">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-copy">
-          <span class="brand">LUNA // Intelligence Field</span>
-          <span class="brand-subtitle">AI Assistant · System live</span>
-        </span>
-      </div>
-      <div class="header-status">
-        <div class="chip chip-core dim" id="core-chip">Neural core 0.1.0</div>
-        <div class="chip chip-latency" id="latency" title="Last reply round-trip">Lat —</div>
-        <div class="chip chip-context dim">Context-aware</div>
-        <div class="connection" id="connection" aria-label="Backend connection status">Connecting</div>
-        <span class="state" id="state" data-state="idle">Idle</span>
-      </div>
-    </header>
-    <div class="dock">
-      <div class="caption" id="caption" aria-live="polite">Ready when you are.</div>
-      <nav class="work-actions" aria-label="Daily work shortcuts">
-        <button type="button" data-query="daily plan">Daily plan</button>
-        <button type="button" data-query="list tasks">Tasks</button>
-        <button type="button" data-query="list notes">Notes</button>
-        <button type="button" data-query="summarize clipboard">Clipboard summary</button>
-      </nav>
-      <div class="modes" role="tablist" aria-label="Query mode">
-        <button type="button" role="tab" data-mode="chat" aria-selected="true">Chat</button>
-        <button type="button" role="tab" data-mode="search" aria-selected="false">Search</button>
-        <button type="button" role="tab" data-mode="generate" aria-selected="false">Generate</button>
-        <button type="button" role="tab" data-mode="analyze" aria-selected="false">Analyze</button>
-      </div>
-      <form class="controls" id="command-form">
-        <button class="sparkle" type="button" id="sparkle" aria-label="Focus the prompt">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3l1.2 6.3L19 12l-5.8 2.7L12 21l-1.2-6.3L5 12l5.8-2.7z" />
-          </svg>
-        </button>
-        <button class="icon-btn" id="listen" type="button" aria-label="Speak a command" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="9" y="4" width="6" height="10" rx="3" />
-            <path d="M6 11a6 6 0 0 0 12 0M12 17v3" />
-          </svg>
-          <span class="btn-label">MIC</span>
-        </button>
-        <canvas class="waveform" id="waveform" width="144" height="56" aria-hidden="true"></canvas>
-        <input id="command" autocomplete="off" placeholder="Ask anything…" aria-label="Message LUNA" />
-        <button class="send-btn" type="submit">SEND</button>
-      </form>
-    </div>
-    <div id="error" role="status"></div>
+    <form class="composer" id="command-form">
+      <button class="mic" id="listen" type="button" aria-label="Speak a command" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="4" width="6" height="10" rx="3" />
+          <path d="M6 11a6 6 0 0 0 12 0M12 17v3" />
+        </svg>
+      </button>
+      <input id="command" autocomplete="off" placeholder="Ask LUNA…" aria-label="Message LUNA" />
+      <button class="send" type="submit">SEND</button>
+    </form>
+    <div id="response" role="status" aria-live="polite"></div>
+    <div id="error" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

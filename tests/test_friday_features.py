@@ -53,6 +53,8 @@ def test_telemetry_snapshot_and_assistant_commands(tmp_path):
 
     r_diag = assistant.handle_input("diagnostics")
     assert "CPU 12.5%" in r_diag.text and "Battery 88%" in r_diag.text and r_diag.tokens_used == 0
+    assert assistant.handle_input("system info").text == r_diag.text
+    assert assistant.handle_input("sytem infomation").text == r_diag.text
     assert "12.5%" in assistant.handle_input("cpu").text
     assert "42%" in assistant.handle_input("ram").text
     assert "88%" in assistant.handle_input("battery").text
