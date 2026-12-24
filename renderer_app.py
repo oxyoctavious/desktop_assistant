@@ -11,7 +11,7 @@ import urllib.request
 import webbrowser
 
 from luna.renderer_bridge import RendererBridge
-from luna.voice import VoiceIO
+from luna.voice import VoiceIO, should_process_voice
 from main import LunaAssistant
 
 
@@ -49,8 +49,9 @@ def main() -> None:
             "Stop the other LUNA process (Gui.py or a leftover renderer_app.py) and retry."
         )
 
-    assistant = LunaAssistant()
+    assistant = LunaAssistant(require_wake_word=True)
     bridge = None
+    listen_lock = threading.Lock()
 
     def on_speech_level(level: float) -> None:
         if bridge is not None:
@@ -67,32 +68,50 @@ def main() -> None:
 
     assistant.timers.set_callback(on_timer_alert)
 
+    def process_query(query: str) -> None:
+        query = query.strip()
+        if not query:
+            return
+        print(f"INPUT: {query}", flush=True)
+        bridge.publish("state", state="thinking", text=query)
+
+        def respond():
+            reply = assistant.handle_input(query)
+            if reply.text:
+                print(f"OUTPUT: {reply.text}", flush=True)
+            bridge.publish("response", text=reply.text)
+            if reply.text:
+                bridge.publish("state", state="speaking")
+                voice.speak(reply.text, on_done=lambda: bridge.publish("state", state="idle"))
+            else:
+                bridge.publish("state", state="idle")
+        threading.Thread(target=respond, daemon=True).start()
+
     def handle_event(event):
         kind = event.get("type")
         if kind == "query":
             query = str(event.get("text", "")).strip()
             if not query:
                 return
-            bridge.publish("state", state="thinking", text=query)
-
-            def respond():
-                reply = assistant.handle_input(query)
-                bridge.publish("response", text=reply.text)
-                if reply.text:
-                    bridge.publish("state", state="speaking")
-                    voice.speak(reply.text, on_done=lambda: bridge.publish("state", state="idle"))
-                else:
-                    bridge.publish("state", state="idle")
-            threading.Thread(target=respond, daemon=True).start()
+            process_query(query)
         elif kind == "listen":
             bridge.publish("state", state="listening", text="Listening for your command…")
 
             def listen():
-                result = voice.listen_once()
+                if not listen_lock.acquire(blocking=False):
+                    print("ERROR: Continuous microphone listener is already active.", flush=True)
+                    bridge.publish("state", state="idle")
+                    return
+                try:
+                    result = voice.listen_once()
+                finally:
+                    listen_lock.release()
                 if result.ok:
+                    print(f"INPUT: {result.text}", flush=True)
                     bridge.publish("transcript", text=result.text)
-                    bridge.publish("state", state="idle", text="Review the transcript, then send it.")
+                    process_query(result.text)
                 else:
+                    print(f"ERROR: {result.error}", flush=True)
                     bridge.publish("error", text=result.error)
                     bridge.publish("state", state="idle")
             threading.Thread(target=listen, daemon=True).start()
@@ -103,6 +122,18 @@ def main() -> None:
             "LUNA's Python-to-renderer bridge could not start. Install project requirements with "
             f"'{Path(sys.executable).name} -m pip install -r requirements.txt'. Details: {bridge.last_error}"
         )
+
+    def continuous_voice_listener() -> None:
+        print("Wake-word mode: say 'Hey Luna' followed by a command.", flush=True)
+        while True:
+            with listen_lock:
+                result = voice.listen_once(timeout=4, phrase_time_limit=6)
+            if not result.ok:
+                continue
+            if should_process_voice(result.text, assistant.active):
+                process_query(result.text)
+
+    threading.Thread(target=continuous_voice_listener, daemon=True, name="luna-continuous-listener").start()
 
     owned_vite = False
     server = None

@@ -31,8 +31,8 @@ class LunaConfig:
     db_path: Path = BASE_DIR / "data" / "luna.db"
     safe_files_dir: Path = BASE_DIR / "data" / "notes"
     tts_engine: str = "auto"
-    tts_voice: str = ""
-    tts_rate: float = 1.0
+    tts_voice: str = "en-US-AriaNeural"
+    tts_rate: float = 0.95
     web_search: str = "auto"
     online_fallback: bool = True
 
@@ -79,7 +79,7 @@ class LunaConfig:
                 return default
             return min(2.0, max(0.5, value))
 
-        tts_engine = os.getenv("LUNA_TTS_ENGINE", "auto").strip().lower() or "auto"
+        tts_engine = os.getenv("LUNA_TTS_ENGINE", "edge").strip().lower() or "edge"
         if tts_engine not in ("auto", "edge", "sapi"):
             tts_engine = "auto"
 
@@ -114,8 +114,8 @@ class LunaConfig:
             db_path=db_path,
             safe_files_dir=safe_files_dir,
             tts_engine=tts_engine,
-            tts_voice=os.getenv("LUNA_TTS_VOICE", "").strip(),
-            tts_rate=_float_env("LUNA_TTS_RATE", 1.0),
+            tts_voice=os.getenv("LUNA_TTS_VOICE", "en-US-AriaNeural").strip() or "en-US-AriaNeural",
+            tts_rate=_float_env("LUNA_TTS_RATE", 1.05),
             web_search=web_search,
             online_fallback=online_fallback,
         )

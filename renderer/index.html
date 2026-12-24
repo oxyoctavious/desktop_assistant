@@ -35,13 +35,11 @@
         gap: 8px;
         width: min(560px, calc(100vw - 32px));
         padding: 7px;
-        transform: translate(-50%, 12px);
+        transform: translate(-50%, 0);
         border: 1px solid var(--line);
         border-radius: 999px;
         background: var(--panel);
         box-shadow: 0 16px 54px rgba(0, 0, 0, .46), 0 0 40px rgba(92, 112, 232, .07);
-        opacity: 0;
-        animation: composer-enter .8s 1.25s ease-out forwards;
         backdrop-filter: blur(16px);
       }
       .composer input {
@@ -76,11 +74,6 @@
         background: rgba(13, 16, 30, .9);
         color: #c7caff;
       }
-      .mic[aria-pressed="true"] {
-        border-color: rgba(102, 255, 195, .7);
-        color: #72ffc5;
-        box-shadow: 0 0 18px rgba(102, 255, 195, .2);
-      }
       .mic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
       .send {
         padding: 0 17px;
@@ -90,60 +83,19 @@
         font: 700 10px Consolas, monospace;
         letter-spacing: .1em;
       }
-      #error {
-        position: fixed;
-        z-index: 2;
-        bottom: calc(max(24px, env(safe-area-inset-bottom)) + 64px);
-        left: 50%;
-        max-width: min(560px, calc(100vw - 32px));
-        transform: translateX(-50%);
-        color: #ffc18e;
-        font: 12px "Segoe UI", sans-serif;
-        text-align: center;
-      }
-      #response {
-        position: fixed;
-        z-index: 1;
-        right: 50%;
-        bottom: calc(max(24px, env(safe-area-inset-bottom)) + 76px);
-        width: min(560px, calc(100vw - 40px));
-        max-height: min(22vh, 160px);
-        overflow-y: auto;
-        transform: translateX(50%);
-        color: rgba(230, 233, 255, .9);
-        font: 14px/1.55 "Segoe UI", sans-serif;
-        text-align: center;
-        text-shadow: 0 2px 14px rgba(0, 0, 0, .95);
-        opacity: 0;
-        visibility: hidden;
-        transition: opacity .2s ease;
-        scrollbar-width: thin;
-      }
-      #response.visible { opacity: 1; visibility: visible; }
-      @keyframes composer-enter {
-        to { opacity: 1; transform: translate(-50%, 0); }
-      }
       @media (max-width: 620px) {
         .composer { bottom: max(14px, env(safe-area-inset-bottom)); width: calc(100vw - 24px); }
         .composer input { padding-inline: 6px; font-size: 13px; }
         .send { padding-inline: 13px; }
-        #error { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); }
-        #response {
-          bottom: calc(max(14px, env(safe-area-inset-bottom)) + 72px);
-          width: calc(100vw - 32px);
-          font-size: 13px;
-        }
       }
       @media (prefers-reduced-motion: reduce) {
-        .composer { transform: translate(-50%, 0); opacity: 1; animation: none; }
-        .composer button { transition: none; }
       }
     </style>
   </head>
   <body>
     <div id="stage"></div>
     <form class="composer" id="command-form">
-      <button class="mic" id="listen" type="button" aria-label="Speak a command" aria-pressed="false">
+      <button class="mic" id="listen" type="button" aria-label="Speak a command">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="9" y="4" width="6" height="10" rx="3" />
           <path d="M6 11a6 6 0 0 0 12 0M12 17v3" />
@@ -152,8 +104,6 @@
       <input id="command" autocomplete="off" placeholder="Ask LUNA…" aria-label="Message LUNA" />
       <button class="send" type="submit">SEND</button>
     </form>
-    <div id="response" role="status" aria-live="polite"></div>
-    <div id="error" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

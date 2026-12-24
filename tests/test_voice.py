@@ -8,10 +8,13 @@ from luna.voice import (
     DEFAULT_EDGE_VOICE,
     VoiceIO,
     edge_rate_percent,
+    has_wake_word,
     looks_like_edge_voice,
     pcm_rms_level,
     pick_microphone_device,
     sapi_rate_value,
+    split_speech_chunks,
+    should_process_voice,
 )
 
 
@@ -26,11 +29,31 @@ def test_rate_helpers():
     assert not looks_like_edge_voice("zira")
 
 
+def test_has_wake_word():
+    assert has_wake_word("Hey Luna, what is the time")
+    assert has_wake_word("Hey, Luna tell me a joke")
+    assert not has_wake_word("what is the time")
+    assert should_process_voice("Hey Luna, what is the time", False)
+    assert should_process_voice("what is the time", True)
+    assert not should_process_voice("what is the time", False)
+
+
 def test_pcm_rms_level_is_bounded():
     silence = b"\x00\x00" * 64
     assert pcm_rms_level(silence) == 0.0
     loud = b"\xff\x7f" * 64
     assert 0.0 < pcm_rms_level(loud) <= 1.0
+
+
+def test_speech_chunks_start_with_short_first_sentence():
+    chunks = split_speech_chunks(
+        "The answer is ready. This second sentence contains additional details.",
+        max_chars=220,
+    )
+    assert chunks == [
+        "The answer is ready.",
+        "This second sentence contains additional details.",
+    ]
 
 
 def test_from_config_and_disabled_tts_calls_on_done(tmp_path, monkeypatch):

@@ -65,6 +65,10 @@ Managed automatically by `MemoryStore` and `ToolRegistry`:
 
 ## 5. Testing & Branch Workflow
 
+The complete repository policy is in [`.github/GIT_WORKFLOW.md`](.github/GIT_WORKFLOW.md). The `git-workflow` skill at [`.github/skills/git-workflow/SKILL.md`](.github/skills/git-workflow/SKILL.md) is the reusable checklist for all future branch and PR operations.
+
+Immediately after a feature is created and verified, raise or update its pull request to `dev`. Immediately after a bug is fixed and verified, raise or update its pull request to `dev`, unless a direct-main production fix was explicitly approved. PR creation must not wait for later work.
+
 All tests live in `tests/` and use mocked OS hooks, fake clocks, temp SQLite databases, and mocked LLM clients so the suite runs offline in seconds with **0 API token cost**:
 
 ```powershell
@@ -72,10 +76,12 @@ All tests live in `tests/` and use mocked OS hooks, fake clocks, temp SQLite dat
 ```
 
 ### Stability Gate Rules
-1. Develop and commit new features on `dev`.
-2. Run `pytest -v` and verify all tests pass with zero regressions.
-3. Merge `dev` into `main` using `git merge --no-ff dev` and push both branches to `origin`.
-4. A push to `main` runs `.github/workflows/release-tag.yml`. The workflow runs the test suite first and only creates a tag if tests pass.
-5. Use Conventional Commit subjects for release-worthy changes: `feat:` increments the minor version; `fix:` or `perf:` increments the patch version; `!` after the type/scope or `BREAKING CHANGE:` increments the major version. `docs:` and `chore:` changes do not trigger a release tag.
-6. If no `vMAJOR.MINOR.PATCH` tag exists, the first automated release is `v0.1.0`; otherwise, increment from the latest existing SemVer tag. Tags are annotated and point to the tested `main` commit.
-7. Never rewrite or remove `v0.1-legacy` (`c77f02a`), which preserves the original prototype.
+1. Feature branches must use `feature/<name>` from `dev`; bug-fix branches must use `bugfix/<name>` from `dev`.
+2. Run `pytest -v` and verify all relevant builds/tests pass with zero regressions.
+3. Merge feature and bug-fix branches into `dev` through pull requests.
+4. Merge `dev` into `main` through a pull request and add exactly one release label: `release:major`, `release:minor`, `release:patch`, or `release:none`.
+5. Direct bug-fix pull requests to `main` are allowed only for explicitly approved production fixes; always bring the fix back into `dev` afterward and label the PR `release:patch`.
+6. A push to `main` runs `.github/workflows/release-tag.yml`. The workflow runs the test suite first and only creates a tag if tests pass.
+7. Use Conventional Commit subjects for release-worthy changes: `feat:` increments the minor version; `fix:` or `perf:` increments the patch version; `!` after the type/scope or `BREAKING CHANGE:` increments the major version. `docs:` and `chore:` changes do not trigger a release tag.
+8. If no `vMAJOR.MINOR.PATCH` tag exists, the first automated release is `v0.1.0`; otherwise, increment from the latest existing SemVer tag. Tags are annotated and point to the tested `main` commit.
+9. Never rewrite or remove `v0.1-legacy` (`c77f02a`), which preserves the original prototype.
