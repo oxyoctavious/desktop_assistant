@@ -4,6 +4,7 @@ import argparse
 from dataclasses import dataclass
 import datetime
 import re
+from pathlib import Path
 from typing import Callable, Optional
 
 from luna.auth import AuthManager
@@ -17,6 +18,7 @@ from luna.system_ops import SystemController
 from luna.telemetry import SystemTelemetry
 from luna.timers import TimerManager
 from luna.tools import ToolRegistry
+from luna.vision import VisionCapture
 
 
 def _llm_reply_usable(reply) -> bool:
@@ -51,6 +53,7 @@ class LunaAssistant:
         telemetry: Optional[SystemTelemetry] = None,
         timers: Optional[TimerManager] = None,
         knowledge: Optional[LocalKnowledgeBase] = None,
+        vision: Optional[VisionCapture] = None,
     ) -> None:
         self.config = config or LunaConfig.from_env()
         self.auth = auth or AuthManager(
@@ -78,6 +81,9 @@ class LunaAssistant:
         self.telemetry = telemetry or SystemTelemetry()
         self.timers = timers or TimerManager(db_path=self.config.db_path, now_fn=self._now)
         self.knowledge = knowledge or LocalKnowledgeBase(root_dir=self.config.safe_files_dir)
+        self.vision = vision or VisionCapture(
+            output_dir=Path(__file__).resolve().parent / "data" / "vision"
+        )
         self.orchestrator = AIOrchestrator(
             self.brain, self.tools, max_tool_calls=self.config.max_tool_calls
         )
@@ -433,6 +439,30 @@ class LunaAssistant:
 
         if self.require_wake_word and not self.active:
             return AssistantResponse("")
+
+        screen_request = re.search(
+            r"\b(?:look at|describe|analyze|what is on|inspect)\s+(?:my\s+)?(?:screen|desktop)\b",
+            lower,
+        )
+        camera_request = re.search(
+            r"\b(?:look (?:at|through) (?:the )?|describe|show me)\s*(?:my\s+)?(?:camera|webcam)\b",
+            lower,
+        )
+        if screen_request or camera_request:
+            try:
+                if screen_request:
+                    image_bytes, saved_path = self.vision.capture_screen()
+                    prompt = "Describe what is visible on this desktop screen concisely."
+                else:
+                    image_bytes, saved_path = self.vision.capture_camera()
+                    prompt = "Describe what is visible through this camera concisely."
+                reply = self.brain.ask_vision(prompt, image_bytes)
+                text = reply.text
+                if saved_path:
+                    text = f"{text}\nCaptured image: {saved_path}"
+                return AssistantResponse(text=text, tokens_used=reply.tokens_used)
+            except Exception as exc:
+                return AssistantResponse(f"Vision capture failed: {exc}")
 
         compound = self._try_compound_local(query)
         if compound is not None:

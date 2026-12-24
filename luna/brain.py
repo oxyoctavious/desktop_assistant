@@ -1,6 +1,7 @@
 """Pluggable, token-efficient LLM client supporting Ollama, Gemini, and OpenAI."""
 
 from dataclasses import dataclass
+import base64
 import json
 from typing import Any, Callable, Dict, List, Optional
 import urllib.request
@@ -292,6 +293,60 @@ class LunaBrain:
         except Exception as exc:
             return BrainReply(
                 text=f"AI request failed ({provider}): {exc}",
+                provider=provider,
+                model=model,
+            )
+
+    def ask_vision(
+        self,
+        prompt: str,
+        image_bytes: bytes,
+        prefer_online: bool = False,
+    ) -> BrainReply:
+        """Send a captured image and prompt through the active OpenAI-compatible provider."""
+        provider, model, api_key, base_url = self.resolve_provider(prefer_online=prefer_online)
+        if provider == "none" or not api_key:
+            return BrainReply(
+                text="A live vision-capable model is not connected. Start Ollama with a vision model, or configure Gemini or OpenAI.",
+                provider="offline",
+                model="local-router",
+            )
+
+        encoded = base64.b64encode(image_bytes).decode("ascii")
+        messages = [
+            {"role": "system", "content": ONLINE_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{encoded}"},
+                    },
+                ],
+            },
+        ]
+
+        try:
+            client = self._client_factory(api_key, base_url, provider)
+            response = client.chat.completions.create(
+                model=model,
+                messages=messages,
+                max_tokens=self.config.max_tokens,
+                temperature=0.3,
+            )
+            choice = response.choices[0].message
+            text = (choice.content or "").strip() or "I could not describe the image."
+            usage = getattr(response, "usage", None)
+            prompt_t = int(getattr(usage, "prompt_tokens", 0) or 0)
+            comp_t = int(getattr(usage, "completion_tokens", 0) or 0)
+            total_t = prompt_t + comp_t
+            self.memory.record_usage(provider, model, prompt_t, comp_t, cached_hit=False)
+            self.memory.add_turn(prompt, text)
+            return BrainReply(text=text, tokens_used=total_t, provider=provider, model=model)
+        except Exception as exc:
+            return BrainReply(
+                text=f"Vision request failed ({provider}): {exc}",
                 provider=provider,
                 model=model,
             )
