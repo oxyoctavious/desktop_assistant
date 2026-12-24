@@ -7,6 +7,7 @@ import asyncio
 import audioop
 import math
 import queue
+import re
 import sys
 import threading
 import time
@@ -14,7 +15,8 @@ from typing import Callable, Optional
 
 from luna.config import LunaConfig
 
-DEFAULT_EDGE_VOICE = "en-IN-NeerjaNeural"
+DEFAULT_EDGE_VOICE = "en-US-AriaNeural"
+EDGE_SYNTHESIS_TIMEOUT_SECONDS = 6.0
 LevelCallback = Callable[[float], None]
 
 
@@ -73,6 +75,42 @@ def sapi_rate_value(rate: float) -> int:
 def looks_like_edge_voice(name: str) -> bool:
     lowered = name.lower()
     return "neural" in lowered or lowered.count("-") >= 2
+
+
+def has_wake_word(text: str) -> bool:
+    """Return whether speech contains the Luna wake phrase."""
+    lowered = text.lower()
+    return "hey luna" in lowered or "hey, luna" in lowered
+
+
+def should_process_voice(text: str, active: bool) -> bool:
+    """Allow wake-word speech before activation, or any speech after activation."""
+    return active or has_wake_word(text)
+
+
+def split_speech_chunks(text: str, max_chars: int = 220) -> list[str]:
+    """Split responses into short speakable units so playback starts immediately."""
+    text = text.strip()
+    if not text:
+        return []
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
+    chunks: list[str] = []
+    for sentence in sentences:
+        if len(sentence) > max_chars:
+            current = ""
+            words = sentence.split()
+            for word in words:
+                candidate = f"{current} {word}".strip()
+                if current and len(candidate) > max_chars:
+                    chunks.append(current)
+                    current = word
+                else:
+                    current = candidate
+            if current:
+                chunks.append(current)
+            continue
+        chunks.append(sentence)
+    return chunks
 
 
 def pcm_rms_level(frame: bytes, sample_width: int = 2) -> float:
@@ -192,7 +230,7 @@ class VoiceIO:
                     chunks.append(message["data"])
             return b"".join(chunks)
 
-        return asyncio.run(_collect())
+        return asyncio.run(asyncio.wait_for(_collect(), timeout=EDGE_SYNTHESIS_TIMEOUT_SECONDS))
 
     def _play_neural(self, audio: bytes) -> None:
         if self._neural_play is not None:
@@ -223,18 +261,20 @@ class VoiceIO:
     def _speak_text(self, text: str, sapi_speaker) -> None:
         want_neural = self.engine in ("auto", "edge")
         if want_neural:
-            try:
-                audio = self._synthesize_edge(text, self._edge_voice_name(), self.rate)
-                if audio:
-                    self._play_neural(audio)
-                    self.last_engine = "edge"
-                    self.last_error = ""
-                    return
-            except Exception as exc:
-                self.last_error = f"edge-tts failed: {exc}"
-                if self.engine == "edge":
-                    # Still fall through to SAPI so the user hears a reply.
-                    pass
+            synthesized = False
+            for chunk in split_speech_chunks(text):
+                try:
+                    audio = self._synthesize_edge(chunk, self._edge_voice_name(), self.rate)
+                    if audio:
+                        synthesized = True
+                        self._play_neural(audio)
+                        self.last_engine = "edge"
+                        self.last_error = ""
+                except Exception as exc:
+                    self.last_error = f"edge-tts failed: {exc}"
+                    break
+            if synthesized:
+                return
 
         if sapi_speaker is not None:
             self._speak_sapi_with_levels(sapi_speaker, text)

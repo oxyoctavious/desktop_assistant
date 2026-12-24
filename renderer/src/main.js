@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { createParticleOrb } from './particle_orb.js';
 
 const stage = document.querySelector('#stage');
-const errorEl = document.querySelector('#error');
-const responseEl = document.querySelector('#response');
 const commandInput = document.querySelector('#command');
 const commandForm = document.querySelector('#command-form');
 const listenButton = document.querySelector('#listen');
@@ -47,21 +45,10 @@ resizeRenderer();
 const particleOrb = createParticleOrb(camera);
 scene.add(particleOrb.group);
 
-function setError(message) {
-  errorEl.textContent = message;
-}
-
 function setState(next) {
   if (!['idle', 'listening', 'thinking', 'speaking', 'alert'].includes(next)) return;
   mode = next;
-  listenButton.setAttribute('aria-pressed', String(next === 'listening'));
   document.body.dataset.state = next;
-}
-
-function setResponse(text) {
-  responseEl.textContent = String(text ?? '').trim();
-  responseEl.classList.toggle('visible', Boolean(responseEl.textContent));
-  if (responseEl.textContent) particleOrb.triggerResponse();
 }
 
 window.addEventListener('message', (event) => {
@@ -71,7 +58,7 @@ window.addEventListener('message', (event) => {
     setState(data.state);
     if (data.state === 'speaking') speechStartedAt = performance.now();
   }
-  if (data.type === 'response') setResponse(data.text);
+  if (data.type === 'response') particleOrb.triggerResponse();
   if (data.type === 'speech-level') {
     speechLevel = THREE.MathUtils.clamp(Number(data.level) || 0, 0, 1);
     speechLevelLiveUntil = performance.now() + 220;
@@ -80,9 +67,6 @@ window.addEventListener('message', (event) => {
 
 function connectAssistantBridge() {
   rendererSocket = new WebSocket('ws://127.0.0.1:8765');
-  rendererSocket.addEventListener('open', () => {
-    if (errorEl.textContent.startsWith('LUNA backend is offline')) setError('');
-  });
   rendererSocket.addEventListener('message', ({ data }) => {
     try {
       const event = JSON.parse(data);
@@ -91,25 +75,18 @@ function connectAssistantBridge() {
         setState(event.state);
         if (event.state === 'speaking') speechStartedAt = performance.now();
       }
-      if (event.type === 'response') setResponse(event.text);
+      if (event.type === 'response') particleOrb.triggerResponse();
       if (event.type === 'speech-level') {
         speechLevel = THREE.MathUtils.clamp(Number(event.level) || 0, 0, 1);
         speechLevelLiveUntil = performance.now() + 220;
       }
-      if (event.type === 'transcript') {
-        commandInput.value = String(event.text ?? '');
-        commandInput.focus();
-      }
-      if (event.type === 'error') {
-        setError(String(event.text ?? 'Voice input failed.'));
-        if (mode === 'listening') setState('idle');
-      }
+      if (event.type === 'error' && mode === 'listening') setState('idle');
     } catch (err) {
       console.warn('Invalid LUNA bridge event:', err);
     }
   });
   rendererSocket.addEventListener('close', () => {
-    setError('LUNA backend is offline. Reconnecting…');
+    console.error('LUNA backend is offline. Reconnecting…');
     setTimeout(connectAssistantBridge, 1500);
   });
   rendererSocket.addEventListener('error', () => rendererSocket.close());
@@ -120,12 +97,9 @@ function sendQuery(text) {
   const payload = text.trim();
   if (!payload) return;
   if (rendererSocket?.readyState !== WebSocket.OPEN) {
-    setError('LUNA is reconnecting. Try again in a moment.');
+    console.error('LUNA is reconnecting. Try again in a moment.');
     return;
   }
-
-  setError('');
-  setResponse('');
   rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'query', text: payload }));
   setState('thinking');
   commandInput.value = '';
@@ -135,13 +109,20 @@ commandForm.addEventListener('submit', (event) => {
   event.preventDefault();
   sendQuery(commandInput.value);
 });
+
 listenButton.addEventListener('click', () => {
   if (rendererSocket?.readyState !== WebSocket.OPEN) {
-    setError('LUNA is reconnecting. Try again in a moment.');
+    console.error('LUNA is reconnecting. Try again in a moment.');
     return;
   }
-  setError('');
   rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
+});
+
+addEventListener('keydown', (event) => {
+  if (event.ctrlKey && event.code === 'Space' && rendererSocket?.readyState === WebSocket.OPEN) {
+    event.preventDefault();
+    rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
+  }
 });
 window.lunaInterface = Object.freeze({ setState });
 

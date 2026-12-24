@@ -30,9 +30,9 @@ def test_config_handles_missing_env_safely(tmp_path, monkeypatch):
     assert cfg.max_tokens == 420
     assert cfg.history_turns == 10
     assert cfg.max_tool_calls == 4
-    assert cfg.tts_engine == "auto"
-    assert cfg.tts_voice == ""
-    assert cfg.tts_rate == 1.0
+    assert cfg.tts_engine == "edge"
+    assert cfg.tts_voice == "en-US-AriaNeural"
+    assert cfg.tts_rate == 1.05
     assert cfg.web_search == "auto"
     assert cfg.online_fallback is True
 
