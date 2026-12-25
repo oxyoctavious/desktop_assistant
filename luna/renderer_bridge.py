@@ -43,7 +43,7 @@ class RendererBridge:
             detail = str(exc)
             if "10048" in detail or getattr(exc, "winerror", None) == 10048:
                 self.last_error = (
-                    f"Port {self.port} is already in use. Stop the other LUNA process "
+                    f"Port {self.port} is already in use. Stop the other ORION process "
                     f"(Gui.py or a leftover renderer_app.py) and retry. ({exc})"
                 )
             else:

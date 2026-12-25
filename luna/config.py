@@ -7,6 +7,7 @@ from typing import Optional
 
 from dotenv import load_dotenv
 
+from luna.briefing import format_briefing_at, parse_briefing_at
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -35,6 +36,7 @@ class LunaConfig:
     tts_rate: float = 0.95
     web_search: str = "auto"
     online_fallback: bool = True
+    briefing_at: Optional[str] = "07:30"
 
     @classmethod
     def from_env(cls, env_path: Optional[Path] = None) -> "LunaConfig":
@@ -93,6 +95,15 @@ class LunaConfig:
         else:
             online_fallback = raw_online in ("1", "true", "yes", "on")
 
+        raw_briefing = os.getenv("LUNA_BRIEFING_AT")
+        if raw_briefing is None:
+            briefing_at: Optional[str] = "07:30"
+        else:
+            parsed_briefing = parse_briefing_at(raw_briefing)
+            briefing_at = (
+                format_briefing_at(*parsed_briefing) if parsed_briefing is not None else None
+            )
+
         return cls(
             openai_api_key=os.getenv("OPENAI_API_KEY", "").strip() or None,
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip() or None,
@@ -118,4 +129,5 @@ class LunaConfig:
             tts_rate=_float_env("LUNA_TTS_RATE", 1.05),
             web_search=web_search,
             online_fallback=online_fallback,
+            briefing_at=briefing_at,
         )

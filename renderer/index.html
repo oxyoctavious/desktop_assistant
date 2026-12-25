@@ -3,107 +3,101 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#020308" />
-    <title>LUNA</title>
-    <style>
-      :root {
-        color-scheme: dark;
-        font-family: Inter, "Segoe UI", sans-serif;
-        --line: rgba(139, 157, 218, .2);
-        --panel: rgba(5, 7, 14, .78);
-      }
-      * { box-sizing: border-box; }
-      html, body { width: 100%; height: 100%; }
-      body {
-        margin: 0;
-        min-height: 100vh;
-        min-height: 100dvh;
-        overflow: hidden;
-        background:
-          radial-gradient(ellipse at 50% 48%, rgba(39, 47, 103, .12), transparent 36%),
-          radial-gradient(ellipse at center, #070911 0%, #020308 60%, #010204 100%);
-      }
-      #stage { position: fixed; inset: 0; }
-      #stage canvas { display: block; }
-      .composer {
-        position: fixed;
-        z-index: 1;
-        left: 50%;
-        bottom: max(24px, env(safe-area-inset-bottom));
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: min(560px, calc(100vw - 32px));
-        padding: 7px;
-        transform: translate(-50%, 0);
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        background: var(--panel);
-        box-shadow: 0 16px 54px rgba(0, 0, 0, .46), 0 0 40px rgba(92, 112, 232, .07);
-        backdrop-filter: blur(16px);
-      }
-      .composer input {
-        min-width: 0;
-        flex: 1;
-        padding: 12px 10px;
-        border: 0;
-        outline: none;
-        background: transparent;
-        color: #e8eaff;
-        font: 14px "Segoe UI", sans-serif;
-      }
-      .composer input::placeholder { color: rgba(184, 191, 219, .48); }
-      .composer button {
-        display: inline-flex;
-        flex: 0 0 auto;
-        align-items: center;
-        justify-content: center;
-        height: 42px;
-        border-radius: 999px;
-        cursor: pointer;
-        transition: filter .18s ease, transform .18s ease;
-      }
-      .composer button:hover { filter: brightness(1.12); transform: translateY(-1px); }
-      .composer button:focus-visible, .composer input:focus-visible {
-        outline: 2px solid #a79aff;
-        outline-offset: 3px;
-      }
-      .mic {
-        width: 42px;
-        border: 1px solid rgba(143, 157, 222, .22);
-        background: rgba(13, 16, 30, .9);
-        color: #c7caff;
-      }
-      .mic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-      .send {
-        padding: 0 17px;
-        border: 1px solid rgba(174, 155, 255, .55);
-        background: linear-gradient(135deg, #d0b9ff, #939bff);
-        color: #111020;
-        font: 700 10px Consolas, monospace;
-        letter-spacing: .1em;
-      }
-      @media (max-width: 620px) {
-        .composer { bottom: max(14px, env(safe-area-inset-bottom)); width: calc(100vw - 24px); }
-        .composer input { padding-inline: 6px; font-size: 13px; }
-        .send { padding-inline: 13px; }
-      }
-      @media (prefers-reduced-motion: reduce) {
-      }
-    </style>
+    <meta name="theme-color" content="#07060c" />
+    <title>O.R.I.O.N.</title>
+    <link rel="stylesheet" href="/src/ultron-hud.css" />
   </head>
   <body>
-    <div id="stage"></div>
-    <form class="composer" id="command-form">
-      <button class="mic" id="listen" type="button" aria-label="Speak a command">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="9" y="4" width="6" height="10" rx="3" />
-          <path d="M6 11a6 6 0 0 0 12 0M12 17v3" />
-        </svg>
-      </button>
-      <input id="command" autocomplete="off" placeholder="Ask LUNA…" aria-label="Message LUNA" />
-      <button class="send" type="submit">SEND</button>
-    </form>
+    <div class="jv jv-idle" id="hud" style="--acc: #b388ff" data-link="offline">
+      <div class="jv-grid" aria-hidden="true"></div>
+      <div class="jv-splash" aria-hidden="true">
+        <div class="jv-brand">O.R.I.O.N.</div>
+        <div class="jv-sub">Operational Reasoning &amp; Intelligent Operations Network</div>
+      </div>
+      <header class="jv-top">
+        <div>
+          <div class="jv-brand">O.R.I.O.N.</div>
+          <div class="jv-sub" id="hud-sub">Neural interface</div>
+        </div>
+        <div class="jv-top-right">
+          <span class="jv-mode" id="hud-link">OFFLINE</span>
+          <div class="jv-clock" aria-label="Current time">
+            <span id="hud-clock">--:--</span>
+            <small id="hud-date"></small>
+          </div>
+        </div>
+      </header>
+      <div class="jv-dead" id="hud-offline" hidden role="alert">
+        <b>Backend offline.</b> Start <code>py renderer_app.py</code>
+      </div>
+      <main class="jv-stage">
+        <aside class="jv-panel jv-log" aria-label="Transcript">
+          <h2>TRANSCRIPT</h2>
+          <div class="jv-body">
+            <div>
+              <div class="jv-log-body" id="transcript" role="log" aria-live="polite"></div>
+              <p class="jv-hint">Press Space or tap the core, then speak. You can also type below.</p>
+            </div>
+          </div>
+        </aside>
+        <div class="jv-core-wrap">
+          <button class="jv-core" id="core-hit" type="button" aria-label="Tap the core to speak">
+            <svg viewBox="0 0 400 400" class="jv-rings" aria-hidden="true">
+              <g class="r1"><circle cx="200" cy="200" r="192" stroke-width="9" stroke-dasharray="1.4 5.3" opacity=".55" /></g>
+              <g class="r1"><circle cx="200" cy="200" r="192" stroke-width="16" stroke-dasharray="2.5 98" /></g>
+              <g class="r2"><circle cx="200" cy="200" r="172" stroke-width="2.5" stroke-dasharray="290 70" /></g>
+              <g class="r3"><circle cx="200" cy="200" r="156" stroke-width="7" stroke-dasharray="38 13" opacity=".3" /></g>
+              <g class="r4"><circle cx="200" cy="200" r="140" stroke-width="1.5" stroke-dasharray="210 230" /></g>
+              <g class="r5"><circle cx="200" cy="200" r="124" stroke-width="3" stroke-dasharray="60 120" opacity=".8" /></g>
+              <circle cx="200" cy="200" r="112" stroke-width="1" opacity=".5" />
+              <g class="jv-spin"><circle cx="200" cy="200" r="132" stroke-width="4" stroke-dasharray="90 740" /></g>
+            </svg>
+            <canvas id="orb-canvas" class="jv-canvas"></canvas>
+          </button>
+          <div class="jv-status" role="status">
+            <span class="jv-dot"></span>
+            <span id="hud-status">STANDBY</span>
+          </div>
+        </div>
+        <div class="jv-right">
+          <aside class="jv-panel jv-sys" aria-label="System status">
+            <h2>SYSTEM</h2>
+            <div class="jv-body">
+              <p class="sys-id">
+                <strong>O.R.I.O.N.</strong>
+                <span>Operational Reasoning &amp; Intelligent Operations Network</span>
+              </p>
+              <dl>
+                <dt>BRAIN</dt><dd id="sys-brain">Local</dd>
+                <dt>EARS</dt><dd id="sys-ears">MIC · review then send</dd>
+                <dt>VOICE</dt><dd id="sys-voice">Neural TTS</dd>
+              </dl>
+            </div>
+          </aside>
+          <aside class="jv-panel jv-now" aria-label="What ORION is doing">
+            <h2>NOW</h2>
+            <div class="jv-body">
+              <p class="jv-sum"><span class="jv-pulse" id="now-pulse"></span><span id="now-status">Standby</span></p>
+              <ol class="jv-feed" id="now-feed">
+                <li class="jv-hint">Nothing yet. Ask me to do something.</li>
+              </ol>
+            </div>
+          </aside>
+        </div>
+      </main>
+      <form class="jv-bar" id="command-form">
+        <button class="jv-mic" id="listen" type="button" aria-label="Speak a command" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="9" y="4" width="6" height="10" rx="3" />
+            <path d="M6 11a6 6 0 0 0 12 0M12 17v3" />
+          </svg>
+        </button>
+        <label class="sr-only" for="command">Message ORION</label>
+        <input id="command" autocomplete="off" placeholder="Ask ORION…" aria-label="Message ORION" />
+        <button class="jv-send" type="submit">SEND</button>
+      </form>
+      <div id="error" role="status" aria-live="polite"></div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

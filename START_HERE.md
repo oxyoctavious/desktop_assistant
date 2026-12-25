@@ -1,6 +1,6 @@
-# Start LUNA's 3D interface on Windows
+# Start O.R.I.O.N. on Windows
 
-Run these commands from the `desktop_assistant` project root in PowerShell.
+**O.R.I.O.N.** is Operational Reasoning & Intelligent Operations Network. Run these commands from the `desktop_assistant` project root in PowerShell.
 
 ## One-time setup
 
@@ -12,23 +12,23 @@ npm.cmd install
 cd ..
 ```
 
-If `.venv` already exists, skip its creation. The browser interface opens with an animated particle orb; its color and movement respond to LUNA's listening, thinking, and speaking states, replies, and pointer movement. Use the compact message bar to chat or start voice input. The older model assets remain in `renderer\public\models\` but are not used by this interface.
+If `.venv` already exists, skip its creation. The browser HUD is the Open Ultron PC voice shell (transcript left, SYSTEM/NOW right, neural orb in the center, prompt bar below), rebranded to O.R.I.O.N. The orb is Ultron’s WebGL2 neural renderer, hue-shifted to Ultron’s violet accent (`#b388ff`) rather than Ultron red. Press Space or tap the core to listen, then review the transcript before SEND. Pilot/mouse automation is not included. The older model assets remain in `renderer\public\models\` but are not used by this interface.
 
-## Start LUNA
+## Start ORION
 
 ```powershell
 py renderer_app.py
 ```
 
-This starts the local Python assistant and Vite renderer, then opens the 3D interface in the browser. Use the message field for text, **MIC** for speech input, and review the transcript before sending it. The Python assistant needs at least one configured AI provider for open-ended AI chat; local commands work without one.
+This starts the local Python assistant and Vite renderer, then opens the 3D HUD in the browser. Use the message field for text, **MIC** for speech input, and review the transcript before sending it. The Python assistant needs at least one configured AI provider for open-ended AI chat; local commands work without one.
 
 Do not run `Gui.py` at the same time: only `renderer_app.py` owns port 8765.
 
 ## Microphone (MIC)
 
-3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — LUNA does not auto-run voice as a command.
+3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — ORION does not auto-run voice as a command.
 
-Needs `PyAudio` (declared in `requirements.txt`) plus a Windows microphone. LUNA prefers the laptop **Microphone Array** over a headphone **Jack Mic**.
+Needs `PyAudio` (declared in `requirements.txt`) plus a Windows microphone. ORION prefers the laptop **Microphone Array** over a headphone **Jack Mic**.
 
 ```powershell
 py -m pip install PyAudio
@@ -39,7 +39,7 @@ Click **MIC**, wait for Listening, speak, then check the box and press SEND. Spe
 
 ## Reminders
 
-Timers are stored in SQLite and survive a restart of LUNA (they fire while `renderer_app.py` is running: TTS + HUD + a Windows toast).
+Timers are stored in SQLite and survive a restart of ORION (they fire while `renderer_app.py` is running: TTS + HUD + a Windows toast).
 
 ```
 set timer for 5 minutes
@@ -51,11 +51,25 @@ list timers
 cancel timers
 ```
 
-No calendar or mail. If LUNA is quit, due reminders fire as “Missed reminder” the next time it starts.
+No calendar or mail. If ORION is quit, due reminders fire as “Missed reminder” the next time it starts.
+
+## Morning digest (clock)
+
+While ORION is running (`py renderer_app.py`), a local briefing fires once a day at a wall-clock time: **TTS + HUD + Windows toast**. It includes the time, tasks, reminders due today, and PC telemetry. No Gmail or calendar OAuth.
+
+Set the time in `.env` (24-hour `HH:MM`, local time). Default is `07:30`. Use `off` to disable.
+
+```env
+LUNA_BRIEFING_AT=07:30
+```
+
+Examples: `LUNA_BRIEFING_AT=08:00`, `LUNA_BRIEFING_AT=06:45`, `LUNA_BRIEFING_AT=off`.
+
+If you start ORION after that time and today’s digest has not fired yet, it plays once shortly after launch. Ask `briefing` any time for the same local summary. The digest only runs while ORION is running — it does not add a Windows Startup item.
 
 ## Assistant quality
 
-LUNA prefers local Ollama when it is running (`LUNA_PROVIDER=auto`). It does not require a cloud key. Set these in `.env` if you want longer or shorter replies:
+ORION prefers local Ollama when it is running (`LUNA_PROVIDER=auto`). It does not require a cloud key. Set these in `.env` if you want longer or shorter replies:
 
 ```env
 LUNA_PROVIDER=auto
@@ -104,7 +118,7 @@ Filter to English: `py -m edge_tts --list-voices | findstr /i "en-"`
 
 ## If startup reports a missing Python package
 
-Install the requirements using the same interpreter used to launch LUNA:
+Install the requirements using the same interpreter used to launch ORION:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
