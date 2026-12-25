@@ -43,7 +43,7 @@ def test_orchestrator_bounds_calls_and_synthesizes_combined_tool_output():
         [ToolResult(True, "Note: draft proposal", needs_synthesis=True), ToolResult(True, "Tasks: #1")]
     )
 
-    result = AIOrchestrator(brain, tools).respond("summarize my work", schemas=[])
+    result = AIOrchestrator(brain, tools, max_tool_calls=2).respond("summarize my work", schemas=[])
 
     assert result.text == "Here is the summary."
     assert result.tokens_used == 14
@@ -69,7 +69,7 @@ def test_orchestrator_stops_after_denied_tool_result():
     )
     tools = FakeTools([ToolResult(True, "Permission denied: restricted.")])
 
-    result = AIOrchestrator(brain, tools).respond("do a task")
+    result = AIOrchestrator(brain, tools, max_tool_calls=2).respond("do a task")
 
     assert result.text == "Permission denied: restricted."
     assert len(tools.calls) == 1
@@ -91,3 +91,25 @@ def test_orchestrator_rejects_non_object_tool_arguments():
 
     assert "invalid tool call format" in result.text.lower()
     assert tools.calls == []
+
+
+def test_orchestrator_default_allows_four_tool_calls():
+    brain = FakeBrain(
+        [
+            BrainReply(
+                text="",
+                tokens_used=8,
+                provider="openai",
+                tool_calls=tuple(
+                    {"name": f"step{i}", "arguments": {}} for i in range(1, 6)
+                ),
+            )
+        ]
+    )
+    tools = FakeTools([ToolResult(True, f"ok{i}") for i in range(1, 5)])
+
+    result = AIOrchestrator(brain, tools).respond("run the plan")
+
+    assert [call[0] for call in tools.calls] == ["step1", "step2", "step3", "step4"]
+    assert result.text == "ok1\nok2\nok3\nok4"
+    assert result.used_tools

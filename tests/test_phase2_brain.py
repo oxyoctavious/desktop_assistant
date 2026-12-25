@@ -3,10 +3,13 @@
 import datetime
 from types import SimpleNamespace
 
-from luna.brain import COMPACT_SYSTEM_PROMPT, LunaBrain
+from luna.auth import AuthManager
+from luna.brain import COMPACT_SYSTEM_PROMPT, DEFAULT_MODELS, LunaBrain, pick_ollama_model
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
 from luna.router import LocalRouter, safe_calculate
+from luna.system_ops import SystemController
+from luna.tools import ToolRegistry
 from main import LunaAssistant
 
 
@@ -30,6 +33,12 @@ def _make_fake_client(calls_log, reply_text="Short AI answer.", prompt_t=25, com
     return lambda api_key, base_url, provider: FakeClient()
 
 
+def test_pick_ollama_model_prefers_capable_local_and_configured():
+    assert pick_ollama_model(["llama3.2:3b", "llama3.1:8b"]) == "llama3.1:8b"
+    assert pick_ollama_model(["llama3.2:3b"], configured="mistral:7b") == "mistral:7b"
+    assert pick_ollama_model([]) == DEFAULT_MODELS["ollama"]
+
+
 def test_router_handles_deterministic_queries_with_zero_tokens():
     fixed_dt = datetime.datetime(2026, 12, 17, 9, 5)
     router = LocalRouter(now_fn=lambda: fixed_dt)
@@ -40,6 +49,17 @@ def test_router_handles_deterministic_queries_with_zero_tokens():
     assert router.route("calculate (12 + 8) * 3").response == "The answer is 60."
     assert safe_calculate("__import__('os').system('dir')") is None
     assert not router.route("explain black holes briefly").handled
+    identity = router.route("what is your usecase")
+    assert identity.handled and "ORION" in identity.response
+
+
+def test_router_recognizes_identity_questions_with_small_typos():
+    router = LocalRouter()
+
+    reply = router.route("wat is yor nam?")
+
+    assert reply.handled and reply.intent == "identity"
+    assert "ORION" in reply.response
 
 
 def test_memory_sliding_window_and_cache(tmp_path):
@@ -112,7 +132,15 @@ def test_assistant_auto_provider_prefers_ollama_when_running(tmp_path):
         client_factory=_make_fake_client(calls, reply_text="Local Ollama reply."),
         ollama_probe=lambda _: True,
     )
-    assistant = LunaAssistant(config=cfg, memory=mem, brain=brain)
+    auth = AuthManager(pin="1234")
+    tools = ToolRegistry(
+        db_path=cfg.db_path,
+        safe_files_dir=tmp_path / "notes",
+        auth=auth,
+        system=SystemController(auth),
+        web_fetcher=lambda q: "Guido van Rossum created Python.",
+    )
+    assistant = LunaAssistant(config=cfg, memory=mem, brain=brain, tools=tools)
 
     math_res = assistant.handle_input("15 * 4")
     assert math_res.text == "The answer is 60."
@@ -122,6 +150,8 @@ def test_assistant_auto_provider_prefers_ollama_when_running(tmp_path):
     assert ai_res.text == "Local Ollama reply."
     assert ai_res.tokens_used == 35
     assert calls[0]["model"] == "llama3.2:3b"
+    assert "untrusted_web_evidence" in calls[0]["messages"][1]["content"]
+    assert "Guido van Rossum" in calls[0]["messages"][1]["content"]
 
     usage_res = assistant.handle_input("usage")
     assert "Tokens used: 35" in usage_res.text

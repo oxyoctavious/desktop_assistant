@@ -24,6 +24,65 @@ _SAFE_UNARY = {
     ast.USub: operator.neg,
 }
 
+KNOWN_LOCAL_COMMANDS = [
+    "what is the time",
+    "what is the date",
+    "list tasks",
+    "add task",
+    "list notes",
+    "open youtube",
+    "open notepad",
+    "increase volume",
+    "decrease volume",
+    "help",
+    "usage",
+    "reset chat",
+    "who are you",
+    "what can you do",
+]
+
+_SENSITIVE_PATTERN = re.compile(
+    r"\b(pin|password|passcode|authenticate|lock screen|shut ?down|voice.?pin|secret)\b",
+    re.IGNORECASE,
+)
+
+_PERSONAL_PATTERN = re.compile(
+    r"\b(my|mine|i|i'm|i've|me|prefer|remember)\b",
+    re.IGNORECASE,
+)
+
+_HARD_PREFIXES = (
+    "who is ",
+    "who was ",
+    "who invented",
+    "who created",
+    "who won",
+    "what is ",
+    "what are ",
+    "what's ",
+    "whats ",
+    "why ",
+    "why is ",
+    "why are ",
+    "how does ",
+    "how did ",
+    "how do ",
+    "explain ",
+    "define ",
+    "where is ",
+    "when did ",
+    "when was ",
+)
+
+_HARD_KEYWORDS = (
+    "news",
+    "latest",
+    "headline",
+    "current events",
+    "breaking",
+    "wikipedia",
+)
+
 _MATH_PATTERN = re.compile(
     r"^(?:what is|calculate|calc|compute|solve)?\s*([-+*/().\d\s%^]+)\??$"
 )
@@ -57,6 +116,19 @@ def _norm_unit(u: str) -> str:
     if u.startswith("min"):
         return "min"
     return u
+
+
+def matches_fuzzy_phrase(query: str, phrases: tuple[str, ...], cutoff: float = 0.8) -> bool:
+    """Match a short phrase with minor spelling or speech-recognition errors."""
+    normalized = re.sub(r"[^\w\s]", "", query.lower()).split()
+    if not normalized:
+        return False
+    candidate = " ".join(normalized)
+    return any(
+        len(normalized) == len(phrase.split())
+        and difflib.SequenceMatcher(None, candidate, phrase).ratio() >= cutoff
+        for phrase in phrases
+    )
 
 
 def convert_units(expr: str) -> Optional[str]:
@@ -138,6 +210,19 @@ class LocalRouter:
     def route(self, query: str) -> RouteResult:
         text = query.strip()
         lower = text.lower().rstrip(".!?")
+        identity_phrases = (
+            "who are you",
+            "what is your name",
+            "what's your name",
+            "whats your name",
+            "introduce yourself",
+            "what is your usecase",
+            "what's your usecase",
+            "whats your usecase",
+            "what is your use case",
+            "what's your use case",
+            "what is your use-case",
+        )
 
         if lower in ("hi", "hello", "hey", "good morning", "good evening", "good afternoon"):
             return RouteResult(True, "greeting", "Hello! How can I help you?")
@@ -145,11 +230,13 @@ class LocalRouter:
         if lower in ("how are you", "how are you doing", "how r u"):
             return RouteResult(True, "smalltalk", "I'm doing great and ready to help!")
 
-        if lower in ("who are you", "what is your name", "introduce yourself"):
+        if lower in identity_phrases or matches_fuzzy_phrase(text, identity_phrases):
             return RouteResult(
                 True,
                 "identity",
-                "I'm Luna, your F.R.I.D.A.Y.-inspired local desktop AI assistant.",
+                "I'm ORION, Operational Reasoning & Intelligent Operations Network — "
+                "your local desktop AI. I handle local PC tasks, notes, timers, and "
+                "diagnostics, and I look things up online when a question is hard.",
             )
 
         if "tell me a joke" in lower or lower == "joke":
@@ -159,7 +246,14 @@ class LocalRouter:
                 "Why do programmers prefer dark mode? Because light attracts bugs.",
             )
 
-        if lower in ("thanks", "thank you", "thank you luna", "thanks luna"):
+        if lower in (
+            "thanks",
+            "thank you",
+            "thank you luna",
+            "thanks luna",
+            "thank you orion",
+            "thanks orion",
+        ):
             return RouteResult(True, "thanks", "You're welcome!")
 
         if lower in ("help", "what can you do", "commands"):
@@ -167,9 +261,9 @@ class LocalRouter:
                 True,
                 "help",
                 (
-                    "I can run live PC diagnostics, morning briefings, coding mode, timers/pomodoro, "
-                    "clipboard AI, tasks/notes, math, app/web control, and open AI chat (Ollama/HF) "
-                    "without OpenAI. Say 'usage' for token stats or 'reset chat' to clear."
+                    "I can run live PC diagnostics, a clock-based morning briefing, coding mode, timers/pomodoro, "
+                    "clipboard AI, tasks/notes, math, app/web control, remembered facts, and local "
+                    "Ollama chat when it is running. Say 'usage' for token stats or 'reset chat' to clear."
                 ),
             )
 
@@ -204,19 +298,54 @@ class LocalRouter:
     @staticmethod
     def suggest_command(query: str) -> Optional[str]:
         """Suggest a close local command when running offline without an LLM."""
-        known = [
-            "what is the time",
-            "what is the date",
-            "list tasks",
-            "add task",
-            "list notes",
-            "open youtube",
-            "open notepad",
-            "increase volume",
-            "decrease volume",
-            "help",
-            "usage",
-            "reset chat",
-        ]
-        matches = difflib.get_close_matches(query.strip().lower(), known, n=1, cutoff=0.6)
+        matches = difflib.get_close_matches(
+            query.strip().lower(), KNOWN_LOCAL_COMMANDS, n=1, cutoff=0.6
+        )
         return matches[0] if matches else None
+
+
+def is_sensitive_query(query: str) -> bool:
+    """True when the text looks like a PIN, password, or destructive PC command."""
+    return bool(_SENSITIVE_PATTERN.search(query or ""))
+
+
+def is_hard_query(query: str) -> bool:
+    """True for open-ended / current-event / unknown-fact questions that need the web.
+
+    Local time, math, tasks, identity, close typos of local commands, personal
+    memory, and sensitive PIN/lock/shutdown phrases stay off this path.
+    """
+    text = (query or "").strip()
+    if not text:
+        return False
+    if is_sensitive_query(text):
+        return False
+    if _PERSONAL_PATTERN.search(text):
+        return False
+    routed = LocalRouter().route(text)
+    if routed.handled:
+        return False
+    lower = text.lower().rstrip(".!?")
+    if difflib.get_close_matches(lower, KNOWN_LOCAL_COMMANDS, n=1, cutoff=0.72):
+        return False
+    if any(keyword in lower for keyword in _HARD_KEYWORDS):
+        return True
+    if lower.startswith(_HARD_PREFIXES):
+        return True
+    words = lower.split()
+    hard_starters = (
+        "who is", "who are", "who was", "who were", "who invented",
+        "who created", "who won", "what is", "what are", "what's", "whats",
+        "why", "how does", "how did", "how do", "explain", "define",
+        "where is", "when did", "when was",
+    )
+    for count in (1, 2):
+        if len(words) >= count and matches_fuzzy_phrase(
+            " ".join(words[:count]),
+            tuple(starter for starter in hard_starters if len(starter.split()) == count),
+            cutoff=0.76,
+        ):
+            return True
+    if "?" in text and len(words) >= 3:
+        return True
+    return False

@@ -67,6 +67,14 @@ def test_long_term_fact_memory_offline_and_llm_injection(tmp_path):
     assert "Forgot 1" in r_forget.text
 
 
+def test_recall_falls_back_to_recent_facts_for_personal_queries(tmp_path):
+    mem = MemoryStore(tmp_path / "personal-recall.db")
+    mem.save_fact("I prefer pytest for tests")
+    assert mem.recall_facts("what database does the project use") == []
+    recalled = mem.recall_facts("which test runner should I use")
+    assert recalled == ["I prefer pytest for tests"]
+
+
 def test_local_knowledge_search_and_offline_answering(tmp_path):
     notes_dir = tmp_path / "notes"
     notes_dir.mkdir()

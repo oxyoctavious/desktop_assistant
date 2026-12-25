@@ -22,13 +22,21 @@ class FakeClock:
 def test_config_handles_missing_env_safely(tmp_path, monkeypatch):
     monkeypatch.delenv("VOICE_PIN", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("LUNA_BRIEFING_AT", raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text("", encoding="utf-8")
 
     cfg = LunaConfig.from_env(env_path=env_file)
     assert cfg.voice_pin is None
-    assert cfg.max_tokens == 180
-    assert cfg.history_turns == 6
+    assert cfg.max_tokens == 420
+    assert cfg.history_turns == 10
+    assert cfg.max_tool_calls == 4
+    assert cfg.tts_engine == "edge"
+    assert cfg.tts_voice == "en-US-AriaNeural"
+    assert cfg.tts_rate == 1.05
+    assert cfg.web_search == "auto"
+    assert cfg.online_fallback is True
+    assert cfg.briefing_at == "07:30"
 
 
 def test_auth_success_expiry_and_lockout():

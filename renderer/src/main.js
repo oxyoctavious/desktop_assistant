@@ -1,194 +1,321 @@
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { NeuralOrb } from './neuralOrb';
+import { OrbParams, resolveOrbState } from './orbStates';
+import { drawSphere, makeMesh } from './neuralSphere';
 
-const stage = document.querySelector('#stage');
-const stateEl = document.querySelector('#state');
-const captionEl = document.querySelector('#caption');
+const ACCENT = '#b388ff';
+const hud = document.querySelector('#hud');
+const canvas = document.querySelector('#orb-canvas');
 const errorEl = document.querySelector('#error');
-const connectionEl = document.querySelector('#connection');
 const commandInput = document.querySelector('#command');
 const commandForm = document.querySelector('#command-form');
 const listenButton = document.querySelector('#listen');
-const workActions = document.querySelector('.work-actions');
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 2.25, 3.7);
-camera.lookAt(0, 2.35, 0);
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-stage.append(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xb8eaff, 0x101720, 2.0));
-const key = new THREE.DirectionalLight(0xc8f4ff, 3.2); key.position.set(-3, 4, 5); scene.add(key);
-const rim = new THREE.PointLight(0x11c9ed, 22, 9); rim.position.set(2.6, 1.7, -1); scene.add(rim);
+const coreHit = document.querySelector('#core-hit');
+const statusEl = document.querySelector('#hud-status');
+const nowStatusEl = document.querySelector('#now-status');
+const nowPulse = document.querySelector('#now-pulse');
+const nowFeed = document.querySelector('#now-feed');
+const linkEl = document.querySelector('#hud-link');
+const subEl = document.querySelector('#hud-sub');
+const offlineEl = document.querySelector('#hud-offline');
+const transcriptEl = document.querySelector('#transcript');
+const brainEl = document.querySelector('#sys-brain');
+const earsEl = document.querySelector('#sys-ears');
+const voiceEl = document.querySelector('#sys-voice');
+const clockEl = document.querySelector('#hud-clock');
+const dateEl = document.querySelector('#hud-date');
 
-let avatar = null;
-let mixer = null;
+window.__orbErrors = [];
+window.addEventListener('error', (event) => {
+  window.__orbErrors.push(String(event.message || event.error || 'error'));
+});
+
+const STATE_LABELS = {
+  idle: 'STANDBY',
+  listening: 'LISTENING',
+  thinking: 'PROCESSING',
+  speaking: 'SPEAKING',
+  alert: 'ALERT',
+};
+
+const PHASE = {
+  idle: 'idle',
+  listening: 'listening',
+  thinking: 'thinking',
+  speaking: 'speaking',
+  alert: 'idle',
+};
+
 let mode = 'idle';
-let started = performance.now();
+let rendererSocket;
+let speechLevel = 0;
+let speechLevelLiveUntil = 0;
+let speechStartedAt = 0;
+let wakeAt = -Infinity;
+let doneAt = -Infinity;
+let errorAt = -Infinity;
+let feedEmpty = true;
 
-function removeSideWeapon(model) {
-  const remove = [];
-  model.updateMatrixWorld(true);
-  model.traverse((object) => {
-    if (!object.isMesh || !object.geometry) return;
-    if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
-    const box = object.geometry.boundingBox;
-    // This asset stores the weapon as three meshes far to +X of the body.
-    if (box && box.min.x > 110) remove.push(object);
-  });
-  for (const object of remove) object.parent?.remove(object);
+function tickClock() {
+  const now = new Date();
+  clockEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  dateEl.textContent = now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+}
+tickClock();
+setInterval(tickClock, 1000);
+
+function setLink(online) {
+  hud.dataset.link = online ? 'online' : 'offline';
+  linkEl.textContent = online ? 'ONLINE' : 'OFFLINE';
+  subEl.textContent = online ? 'Neural interface · online' : 'Neural interface · offline';
+  offlineEl.hidden = online;
 }
 
-function makeFallback() {
-  // Temporary procedural stand-in for the licensed VRM asset.
-  const group = new THREE.Group();
-  const titanium = new THREE.MeshStandardMaterial({ color: 0x83949d, metalness: 0.88, roughness: 0.28 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x111d26, metalness: 0.8, roughness: 0.34 });
-  const glow = new THREE.MeshStandardMaterial({ color: 0x61eaff, emissive: 0x13bce0, emissiveIntensity: 3.1, metalness: 0.25, roughness: 0.2 });
-  const add = (geo, mat, pos, scale) => { const m = new THREE.Mesh(geo, mat); m.position.set(...pos); m.scale.set(...scale); group.add(m); return m; };
-  const trim = new THREE.MeshStandardMaterial({ color: 0x273c48, metalness: 0.92, roughness: 0.22 });
-  const red = new THREE.MeshStandardMaterial({ color: 0x671e31, emissive: 0x9b1738, emissiveIntensity: 1.1, metalness: 0.72, roughness: 0.27 });
-  add(new THREE.SphereGeometry(0.79, 48, 32), titanium, [0, 1.65, 0], [0.84, 1, 0.68]);
-  add(new THREE.SphereGeometry(0.68, 48, 32), dark, [0, 1.69, 0.47], [0.86, 0.78, 0.32]);
-  add(new THREE.BoxGeometry(1.22, 0.23, 0.2), trim, [0, 1.92, 0.57], [1, 1, 0.35]);
-  for (const x of [-0.31, 0.31]) add(new THREE.SphereGeometry(0.105, 24, 16), glow, [x, 1.91, 0.66], [1.35, 0.72, 0.35]);
-  for (const x of [-0.54, 0.54]) add(new THREE.BoxGeometry(0.14, 0.48, 0.12), trim, [x, 1.62, 0.62], [1, 1, 1]);
-  add(new THREE.ConeGeometry(0.11, 0.28, 8), red, [0, 2.38, 0.02], [1, 1.4, 1]);
-  add(new THREE.BoxGeometry(0.28, 0.3, 0.16), dark, [0, 1.55, 0.59], [1, 1, 0.5]);
-  const mouth = add(new THREE.BoxGeometry(0.52, 0.055, 0.09), glow, [0, 1.25, 0.62], [1, 1, 1]);
-  add(new THREE.CylinderGeometry(0.42, 0.52, 0.32, 8), dark, [0, 0.88, 0], [1, 1, 0.8]);
-  add(new THREE.TorusGeometry(0.45, 0.035, 8, 48), glow, [0, 0.75, 0], [1, 0.38, 0.72]);
-  add(new THREE.CylinderGeometry(0.66, 0.45, 0.7, 8), titanium, [0, 0.38, 0], [1.25, 1.05, 0.75]);
-  add(new THREE.CylinderGeometry(0.35, 0.58, 0.68, 6), dark, [0, -0.2, 0], [1.1, 1, 0.7]);
-  add(new THREE.TorusGeometry(0.58, 0.055, 8, 48), trim, [0, 0.2, 0], [1, 0.35, 0.72]);
-  for (const x of [-0.68, 0.68]) {
-    add(new THREE.SphereGeometry(0.16, 20, 16), dark, [x, 1.65, 0], [0.8, 1.35, 0.75]);
-    add(new THREE.TorusGeometry(0.18, 0.035, 8, 32), glow, [x * 1.04, 1.65, 0], [0.8, 1.2, 0.75]);
-    const shoulder = add(new THREE.IcosahedronGeometry(0.42, 1), titanium, [x * 1.42, 0.58, 0], [1.15, 0.85, 0.72]);
-    shoulder.rotation.z = x < 0 ? 0.25 : -0.25;
-    add(new THREE.BoxGeometry(0.24, 0.68, 0.38), trim, [x * 1.72, -0.03, 0], [1, 1, 1]);
+function setError(message) {
+  errorEl.textContent = message;
+}
+
+function appendTranscript(speaker, text) {
+  const clean = String(text ?? '').trim();
+  if (!clean || !transcriptEl) return;
+  const line = document.createElement('p');
+  line.className = `jv-line ${speaker === 'ORION' ? 'jv-orion' : 'jv-user'}`;
+  const who = document.createElement('b');
+  who.textContent = speaker === 'ORION' ? 'ORION' : speaker === 'YOU' ? 'You' : speaker;
+  line.append(who, document.createTextNode(clean));
+  transcriptEl.append(line);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+}
+
+function pushFeed(tool, result) {
+  if (feedEmpty) {
+    nowFeed.replaceChildren();
+    feedEmpty = false;
   }
-  for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.16, 0.09, 0.08), i === 2 ? glow : red, [-0.34 + i * 0.17, 0.47, 0.39], [1, 1, 1]);
-  group.userData.mouth = mouth;
-  return group;
+  const item = document.createElement('li');
+  const title = document.createElement('b');
+  title.textContent = tool;
+  const when = document.createElement('time');
+  when.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const detail = document.createElement('span');
+  detail.textContent = result;
+  item.append(title, when, detail);
+  nowFeed.prepend(item);
+  while (nowFeed.children.length > 8) nowFeed.lastElementChild.remove();
 }
 
-async function loadAvatar(url) {
-  const loader = new GLTFLoader();
-  loader.register((parser) => new VRMLoaderPlugin(parser));
-  const gltf = await loader.loadAsync(url);
-  const vrm = gltf.userData.vrm;
-  if (vrm) {
-    avatar = vrm;
-    VRMUtils.removeUnnecessaryVertices(gltf.scene);
-    VRMUtils.removeUnnecessaryJoints(gltf.scene);
-    avatar.scene.position.y = -0.25;
-    scene.add(avatar.scene);
-    mixer = new THREE.AnimationMixer(avatar.scene);
-  } else {
-    // Generic GLB fallback: center and fit static or animated glTF models.
-    const model = gltf.scene;
-    removeSideWeapon(model);
-    const bounds = new THREE.Box3().setFromObject(model);
-    const size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3());
-    const height = Math.max(size.y, 0.001);
-    model.scale.setScalar(3.5 / height);
-    model.position.set(-center.x * model.scale.x, -bounds.min.y * model.scale.y - 0.25, -center.z * model.scale.z);
-    scene.add(model);
-    camera.position.set(0, 2.35, 3.65);
-    camera.lookAt(0, 2.45, 0);
-    avatar = { scene: model, update() {} };
-    if (gltf.animations.length) {
-      mixer = new THREE.AnimationMixer(model);
-      gltf.animations.forEach((clip) => mixer.clipAction(clip).play());
-    }
-    // Remove the procedural placeholder once the supplied asset is ready.
-    const standIn = scene.children.find((child) => child.userData.mouth);
-    if (standIn) scene.remove(standIn);
-    errorEl.textContent = '';
-  }
+function applySystem(event) {
+  if (event.brain && brainEl) brainEl.textContent = event.brain;
+  if (event.ears && earsEl) earsEl.textContent = event.ears;
+  if (event.voice && voiceEl) voiceEl.textContent = event.voice;
 }
 
-scene.add(makeFallback());
-const haloMat = new THREE.MeshBasicMaterial({ color: 0x20cbed, transparent: true, opacity: 0.2, side: THREE.DoubleSide });
-const halo = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.012, 8, 120), haloMat);
-halo.position.set(0, 1.15, -0.75); scene.add(halo);
-const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.34, 0.008, 8, 120), new THREE.MeshBasicMaterial({ color: 0x467fbb, transparent: true, opacity: 0.35 }));
-innerHalo.position.set(0, 1.15, -0.8); scene.add(innerHalo);
-const modelUrl = new URLSearchParams(location.search).get('model') || '/models/transformers_5_optimus_prime.glb';
-loadAvatar(modelUrl).catch((err) => { errorEl.textContent = 'Avatar could not be loaded. Check the local model file.'; console.warn('Model load failed:', err); });
-
-function setState(next, text) {
+function setState(next) {
   if (!['idle', 'listening', 'thinking', 'speaking', 'alert'].includes(next)) return;
-  mode = next; stateEl.textContent = next.toUpperCase();
-  if (typeof text === 'string') captionEl.textContent = text;
+  const prev = mode;
+  mode = next;
+  listenButton.setAttribute('aria-pressed', String(next === 'listening'));
+  listenButton.classList.toggle('on', next === 'listening');
+  hud.classList.remove('jv-idle', 'jv-listening', 'jv-thinking', 'jv-speaking');
+  hud.classList.add(`jv-${PHASE[next] || 'idle'}`);
+  const label = STATE_LABELS[next] || 'STANDBY';
+  statusEl.textContent = label;
+  nowStatusEl.textContent = label.charAt(0) + label.slice(1).toLowerCase();
+  nowPulse.className = `jv-pulse jv-pulse-${PHASE[next] || 'idle'}`;
+  if (next === 'listening' && prev !== 'listening') wakeAt = performance.now();
+  if (next === 'alert') errorAt = performance.now();
 }
 
-// Renderer message contract. A later Python bridge can send these same events.
 window.addEventListener('message', (event) => {
   const data = event.data;
   if (!data || data.source !== 'luna' || typeof data.type !== 'string') return;
-  if (data.type === 'state') setState(data.state, data.text);
-  if (data.type === 'response') captionEl.textContent = String(data.text ?? '');
-  if (data.type === 'speech-level' && avatar?.expressionManager) {
-    avatar.expressionManager.setValue('aa', THREE.MathUtils.clamp(Number(data.level) || 0, 0, 1));
+  if (data.type === 'state') {
+    setState(data.state);
+    if (data.state === 'speaking') speechStartedAt = performance.now();
+  }
+  if (data.type === 'response') {
+    appendTranscript('ORION', data.text);
+    if (String(data.text ?? '').trim()) {
+      doneAt = performance.now();
+      pushFeed('reply', data.text);
+    }
+  }
+  if (data.type === 'system') applySystem(data);
+  if (data.type === 'speech-level') {
+    speechLevel = Math.min(1, Math.max(0, Number(data.level) || 0));
+    speechLevelLiveUntil = performance.now() + 220;
+  }
+  if (data.type === 'transcript') {
+    commandInput.value = String(data.text ?? '');
+    commandInput.focus();
+    pushFeed('heard', data.text);
+  }
+  if (data.type === 'error') {
+    setError(String(data.text ?? 'Voice input failed.'));
+    errorAt = performance.now();
+    if (mode === 'listening') setState('idle');
   }
 });
-let rendererSocket;
+
 function connectAssistantBridge() {
   rendererSocket = new WebSocket('ws://127.0.0.1:8765');
-  rendererSocket.addEventListener('open', () => { connectionEl.textContent = 'LUNA BACKEND CONNECTED'; connectionEl.style.color = '#67e8a5'; });
+  rendererSocket.addEventListener('open', () => {
+    setLink(true);
+    if (errorEl.textContent.startsWith('ORION backend is offline')) setError('');
+    rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'hello' }));
+  });
   rendererSocket.addEventListener('message', ({ data }) => {
     try {
       const event = JSON.parse(data);
       if (event.source !== 'luna') return;
-      if (event.type === 'state') setState(event.state, event.text);
-      if (event.type === 'response') captionEl.textContent = String(event.text ?? '');
-      if (event.type === 'transcript') { commandInput.value = String(event.text ?? ''); commandInput.focus(); }
-      if (event.type === 'error') errorEl.textContent = String(event.text ?? 'Voice input failed.');
-    } catch (err) { console.warn('Invalid LUNA bridge event:', err); }
+      if (event.type === 'state') {
+        setState(event.state);
+        if (event.state === 'speaking') speechStartedAt = performance.now();
+      }
+      if (event.type === 'response') {
+        appendTranscript('ORION', event.text);
+        if (String(event.text ?? '').trim()) {
+          doneAt = performance.now();
+          pushFeed('reply', event.text);
+        }
+      }
+      if (event.type === 'system') applySystem(event);
+      if (event.type === 'speech-level') {
+        speechLevel = Math.min(1, Math.max(0, Number(event.level) || 0));
+        speechLevelLiveUntil = performance.now() + 220;
+      }
+      if (event.type === 'transcript') {
+        commandInput.value = String(event.text ?? '');
+        commandInput.focus();
+        pushFeed('heard', event.text);
+      }
+      if (event.type === 'error') {
+        setError(String(event.text ?? 'Voice input failed.'));
+        errorAt = performance.now();
+        if (mode === 'listening') setState('idle');
+      }
+    } catch (err) {
+      console.warn('Invalid ORION bridge event:', err);
+    }
   });
-  rendererSocket.addEventListener('close', () => { connectionEl.textContent = 'BACKEND OFFLINE · START LUNA'; connectionEl.style.color = '#ffbf8d'; setTimeout(connectAssistantBridge, 1500); });
+  rendererSocket.addEventListener('close', () => {
+    setLink(false);
+    setError('ORION backend is offline. Reconnecting…');
+    setTimeout(connectAssistantBridge, 1500);
+  });
   rendererSocket.addEventListener('error', () => rendererSocket.close());
 }
 connectAssistantBridge();
+
+function startListen() {
+  if (rendererSocket?.readyState !== WebSocket.OPEN) {
+    setError('ORION is reconnecting. Try again in a moment.');
+    return;
+  }
+  if (mode === 'listening') return;
+  setError('');
+  rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
+}
+
 function sendQuery(text) {
-  text = text.trim();
-  if (!text || rendererSocket?.readyState !== WebSocket.OPEN) return;
-  rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'query', text }));
-  setState('thinking', text);
+  const payload = text.trim();
+  if (!payload) return;
+  if (rendererSocket?.readyState !== WebSocket.OPEN) {
+    setError('ORION is reconnecting. Try again in a moment.');
+    return;
+  }
+  setError('');
+  appendTranscript('YOU', payload);
+  pushFeed('query', payload);
+  rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'query', text: payload }));
+  setState('thinking');
   commandInput.value = '';
 }
-commandForm.addEventListener('submit', (event) => { event.preventDefault(); sendQuery(commandInput.value); });
-workActions.addEventListener('click', (event) => {
-  const button = event.target.closest('button[data-query]');
-  if (button) sendQuery(button.dataset.query);
-});
-listenButton.addEventListener('click', () => {
-  if (rendererSocket?.readyState === WebSocket.OPEN) rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
-});
-window.lunaAvatar = Object.freeze({ setState, loadAvatar });
 
-const clock = new THREE.Clock();
+commandForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  sendQuery(commandInput.value);
+});
+listenButton.addEventListener('click', startListen);
+coreHit.addEventListener('click', startListen);
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space' || event.repeat) return;
+  if (event.ctrlKey) {
+    event.preventDefault();
+    startListen();
+    return;
+  }
+  const tag = (event.target && event.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || event.target === commandInput) return;
+  event.preventDefault();
+  startListen();
+});
+window.lunaInterface = Object.freeze({ setState });
+window.orionInterface = window.lunaInterface;
+
+const orb = NeuralOrb.create(canvas);
+const fallbackCtx = orb ? null : canvas.getContext('2d');
+const mesh = orb ? null : makeMesh();
+const orbParams = new OrbParams();
+let last = performance.now();
+const started = last;
+let orbState = 'idle';
+let orbSince = started;
+
+function sizeCanvas() {
+  const size = canvas.clientWidth;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const px = Math.max(8, Math.round(size * dpr));
+  if (canvas.width !== px) canvas.width = canvas.height = px;
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  if (mode === 'speaking' && now > speechLevelLiveUntil && speechLevel < 0.04) {
+    speechLevel = 0.16 + Math.abs(Math.sin((now - speechStartedAt) / 115)) * 0.62
+      + Math.abs(Math.sin((now - speechStartedAt) / 71)) * 0.18;
+  } else if (mode !== 'speaking' && mode !== 'listening') {
+    speechLevel *= 0.82;
+  }
+  sizeCanvas();
+  const phase = PHASE[mode] || 'idle';
+  const state = resolveOrbState({
+    phase,
+    effort: 'normal',
+    tools: 0,
+    wakeAt,
+    doneAt,
+    errorAt,
+    now,
+  });
+  if (state !== orbState) {
+    orbState = state;
+    orbSince = now;
+  }
+  const params = orbParams.step(state, dt);
   const t = (now - started) / 1000;
-  const delta = clock.getDelta();
-  const pulse = mode === 'listening' ? 0.045 : mode === 'thinking' ? 0.025 : mode === 'speaking' ? 0.035 : 0.012;
-  const fallback = scene.children.find((o) => o.userData.mouth);
-  const target = avatar?.scene ?? fallback;
-  if (target) { target.rotation.y = Math.sin(t * (mode === 'thinking' ? 1.1 : 0.38)) * pulse * 4; target.position.y = -0.25 + Math.sin(t * 1.3) * pulse; }
-  halo.rotation.z = t * 0.12;
-  innerHalo.rotation.z = -t * 0.18;
-  haloMat.opacity = mode === 'listening' ? 0.42 + Math.sin(t * 4) * 0.12 : 0.18 + Math.sin(t * 1.2) * 0.035;
-  if (fallback) fallback.userData.mouth.scale.y = mode === 'speaking' ? 1 + Math.abs(Math.sin(t * 12)) * 4 : 1;
-  if (avatar) { avatar.update(delta); mixer?.update(delta); }
-  renderer.render(scene, camera);
+  const amp = mode === 'speaking' ? speechLevel : 0;
+  const listen = mode === 'listening' ? Math.max(0.2, speechLevel) : 0;
+  if (orb && !orb.contextLost) {
+    orb.render({
+      t,
+      dt,
+      params,
+      stateAge: (now - orbSince) / 1000,
+      amp,
+      listen,
+      sinceWake: wakeAt > 0 ? (now - wakeAt) / 1000 : Infinity,
+      sinceDone: doneAt > 0 ? (now - doneAt) / 1000 : Infinity,
+      accent: ACCENT,
+    });
+    return;
+  }
+  if (fallbackCtx && mesh) {
+    const S = canvas.width;
+    fallbackCtx.clearRect(0, 0, S, S);
+    const level = Math.max(amp, listen * 0.6, mode === 'thinking' ? 0.35 : 0.12);
+    drawSphere(fallbackCtx, mesh, S / 2, S * 0.28, now, level, ACCENT);
+  }
 }
 requestAnimationFrame(frame);
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });

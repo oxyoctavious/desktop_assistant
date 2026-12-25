@@ -45,7 +45,8 @@ def test_openai_free_offline_mode_works_without_any_api_key(tmp_path):
 
     fuzzy = assistant.handle_input("what is the tim")
     assert "what is the time" in fuzzy.text.lower()
-    assert "openai-free" in fuzzy.text.lower()
+    assert "no live model" in fuzzy.text.lower()
+    assert "ollama" in fuzzy.text.lower()
 
 
 def test_gui_animated_face_output_and_mode_toggle(tmp_path):
