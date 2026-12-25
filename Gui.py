@@ -1,6 +1,7 @@
 """F.R.I.D.A.Y.-inspired Tkinter HUD for Luna AI with animated face, telemetry, and Face/Text toggle."""
 
 import math
+import os
 import threading
 import tkinter as tk
 from tkinter import scrolledtext
@@ -237,8 +238,11 @@ class LunaGUI:
         self.telemetry_var = tk.StringVar(value="CPU -- | RAM --")
         self.status_var = tk.StringVar(value="")
 
-        # Wire background timer alerts to HUD safely
+        # Wire background timer and morning-digest alerts to HUD safely
         self.assistant.timers.set_callback(self._on_timer_alert_thread)
+        if os.environ.get("PYTEST_CURRENT_TEST") is None:
+            self.assistant.digest.set_callback(self._on_timer_alert_thread)
+            self.assistant.digest.start()
 
         # Top HUD header
         header = tk.Frame(root, bg=BG_DARK)
@@ -430,6 +434,7 @@ class LunaGUI:
             except tk.TclError:
                 pass
         if event.widget is self.root:
+            self.assistant.digest.stop()
             self.renderer.close()
 
     def _on_hotkey(self, _event: tk.Event) -> None:

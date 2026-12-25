@@ -66,6 +66,7 @@ def main() -> None:
         voice.speak(message, on_done=lambda: bridge.publish("state", state="idle"))
 
     assistant.timers.set_callback(on_timer_alert)
+    assistant.digest.set_callback(on_timer_alert)
 
     def handle_event(event):
         kind = event.get("type")
@@ -128,12 +129,14 @@ def main() -> None:
 
     try:
         webbrowser.open(URL)
+        assistant.digest.start()
         print("LUNA 3D interface running. Press Ctrl+C to stop.", flush=True)
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
         pass
     finally:
+        assistant.digest.stop()
         bridge.close()
         if owned_vite and server is not None:
             server.terminate()

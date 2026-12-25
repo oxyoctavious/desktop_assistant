@@ -254,7 +254,7 @@ class LocalRouter:
                 True,
                 "help",
                 (
-                    "I can run live PC diagnostics, morning briefings, coding mode, timers/pomodoro, "
+                    "I can run live PC diagnostics, a clock-based morning briefing, coding mode, timers/pomodoro, "
                     "clipboard AI, tasks/notes, math, app/web control, remembered facts, and local "
                     "Ollama chat when it is running. Say 'usage' for token stats or 'reset chat' to clear."
                 ),

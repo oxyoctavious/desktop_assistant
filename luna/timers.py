@@ -257,6 +257,27 @@ class TimerManager:
         if self._on_trigger is not None:
             self._on_trigger(message)
 
+    def due_today_summary(self, now: Optional[datetime] = None) -> str:
+        """Pending reminders whose fire time falls on the local calendar day of `now`."""
+        current = now or self._now()
+        start = current.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = start + timedelta(days=1)
+        start_ts = start.timestamp()
+        end_ts = end.timestamp()
+        with self._lock:
+            items = list(self._timers.values())
+        due = []
+        for item in items:
+            fire_at = item.fire_at_unix
+            if fire_at is None:
+                continue
+            if start_ts <= fire_at < end_ts:
+                when = datetime.fromtimestamp(fire_at).strftime("%H:%M")
+                due.append(f"#{item.timer_id} {item.label} ({when})")
+        if not due:
+            return "No reminders due today."
+        return "Reminders due today: " + "; ".join(due) + "."
+
     def list_timers(self) -> str:
         now = self._clock()
         with self._lock:

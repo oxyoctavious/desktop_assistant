@@ -53,6 +53,20 @@ cancel timers
 
 No calendar or mail. If LUNA is quit, due reminders fire as “Missed reminder” the next time it starts.
 
+## Morning digest (clock)
+
+While LUNA is running (`py renderer_app.py`), a local briefing fires once a day at a wall-clock time: **TTS + HUD + Windows toast**. It includes the time, tasks, reminders due today, and PC telemetry. No Gmail or calendar OAuth.
+
+Set the time in `.env` (24-hour `HH:MM`, local time). Default is `07:30`. Use `off` to disable.
+
+```env
+LUNA_BRIEFING_AT=07:30
+```
+
+Examples: `LUNA_BRIEFING_AT=08:00`, `LUNA_BRIEFING_AT=06:45`, `LUNA_BRIEFING_AT=off`.
+
+If you start LUNA after that time and today’s digest has not fired yet, it plays once shortly after launch. Ask `briefing` any time for the same local summary. The digest only runs while LUNA is running — it does not add a Windows Startup item.
+
 ## Assistant quality
 
 LUNA prefers local Ollama when it is running (`LUNA_PROVIDER=auto`). It does not require a cloud key. Set these in `.env` if you want longer or shorter replies:
