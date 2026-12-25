@@ -1,263 +1,352 @@
 import * as THREE from 'three';
 
-const PARTICLE_COUNT = 120000;
-const ORB_RADIUS = 1.58;
-const BLUE = new THREE.Color(0x4b7fd0);
-const CYAN = new THREE.Color(0x61c0d2);
-const MAGENTA = new THREE.Color(0xbd78ba);
-const STATE_PALETTES = {
-  idle: [0x396dc3, 0x58b5c9, 0xb767b6],
-  listening: [0x3d9a80, 0x6bbfa0, 0x67a4c4],
-  thinking: [0x6c5ac7, 0x9a79d2, 0xc36da8],
-  speaking: [0x396fc7, 0x5abed3, 0xc56dbf],
-  alert: [0xbb704c, 0xc7a057, 0xbf6488],
-};
+const DUST_COUNT = 4800;
+const VIOLET = new THREE.Color(0x8b7cff);
+const INDIGO = new THREE.Color(0x5b4dff);
+const MAGENTA = new THREE.Color(0xff5ec8);
+const HOT = new THREE.Color(0xffe6fb);
 
-const vertexShader = `
-  attribute float aSeed;
-  attribute float aSize;
-  attribute float aTone;
-
-  uniform float uTime;
-  uniform float uMode;
-  uniform float uEnergy;
-  uniform float uEntrance;
-  uniform float uResponse;
-  uniform float uPointerActive;
-  uniform vec2 uPointer;
-  uniform float uPixelRatio;
-  uniform vec3 uColorA;
-  uniform vec3 uColorB;
-  uniform vec3 uColorC;
-
-  varying vec3 vColor;
-  varying float vAlpha;
-
-  mat3 rotateY(float angle) {
-    float s = sin(angle);
-    float c = cos(angle);
-    return mat3(c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c);
-  }
-
-  mat3 rotateX(float angle) {
-    float s = sin(angle);
-    float c = cos(angle);
-    return mat3(1.0, 0.0, 0.0, 0.0, c, -s, 0.0, s, c);
-  }
-
+const volumeVertex = `
+  varying vec3 vPos;
   void main() {
-    float idle = 1.0 - step(0.5, uMode);
-    float listening = 1.0 - step(1.5, uMode);
-    listening *= step(0.5, uMode);
-    float thinking = 1.0 - step(2.5, uMode);
-    thinking *= step(1.5, uMode);
-    float speaking = 1.0 - step(3.5, uMode);
-    speaking *= step(2.5, uMode);
-    float alert = step(3.5, uMode);
-
-    float spin = 0.08 + listening * 0.12 + thinking * 0.88 + speaking * 0.1 + alert * 0.22;
-    float time = uTime * spin;
-    vec3 p = position;
-    float phase = aSeed * 6.2831853;
-    float breathing = sin(uTime * (1.1 + aSeed) + phase) * 0.045;
-    float thoughtFlow = 0.5 + 0.5 * sin(aSeed * 13.0 + uTime * 3.0 + p.y * 2.0);
-    float thinkingWave = sin(p.x * 4.0 + p.y * 3.0 + uTime * 3.4 + phase) * thinking * 0.16;
-    float thinkingRing = sin(length(p) * 8.0 - uTime * 3.2 + phase) * thinking * 0.1;
-    float voiceWave = sin(length(p) * 13.0 - uTime * 8.0 + phase) * speaking * uEnergy * 0.11;
-    float listeningWave = sin(uTime * 2.1 + phase) * listening * 0.055;
-    float responseWave = sin(length(p) * 12.0 - uTime * 5.5) * uResponse * 0.12;
-    float radialShift = breathing + thinkingWave + thinkingRing + voiceWave + listeningWave + responseWave;
-    p += normalize(p) * radialShift;
-    p += normalize(vec3(-p.z, 0.12, p.x)) * sin(uTime * 1.6 + phase) * thinking * 0.1;
-
-    float cursorDistance = distance(p.xy, uPointer);
-    float cursorInfluence = exp(-cursorDistance * cursorDistance * 3.2) * uPointerActive;
-    vec2 cursorDirection = p.xy - uPointer;
-    vec2 cursorNormal = length(cursorDirection) > 0.001
-      ? normalize(cursorDirection)
-      : vec2(1.0, 0.0);
-    p.xy += cursorNormal * cursorInfluence * (0.08 + uEnergy * 0.09);
-    p.xy += vec2(-cursorNormal.y, cursorNormal.x) * cursorInfluence
-      * sin(uTime * 2.6 + phase) * 0.055;
-
-    float entry = smoothstep(0.0, 1.0, uEntrance);
-    vec3 scatter = normalize(vec3(
-      sin(phase * 1.71),
-      cos(phase * 2.13),
-      sin(phase * 0.83 + 1.4)
-    ));
-    p += scatter * (1.0 - entry) * (0.65 + aSeed * 0.48);
-    p *= 0.78 + entry * 0.22;
-    float radiusRatio = clamp(length(p) / 2.37, 0.0, 1.0);
-    float differentialTwist = (1.0 - radiusRatio) * (0.24 + thinking * 0.86);
-    p = rotateX(sin(uTime * 0.18) * 0.08 + thinking * sin(uTime * 0.5) * 0.12)
-      * rotateY(time + differentialTwist + sin(uTime * 0.23 + p.y * 1.8) * 0.12)
-      * p;
-
-    vec4 viewPosition = modelViewMatrix * vec4(p, 1.0);
-    gl_Position = projectionMatrix * viewPosition;
-    float depthScale = 5.0 / max(1.0, -viewPosition.z);
-    float speakingSize = 1.0 + speaking * uEnergy * 0.65;
-    float thinkingSize = 1.0 + thinking * (0.1 + thoughtFlow * 0.15);
-    gl_PointSize = clamp(aSize * uPixelRatio * depthScale * speakingSize * thinkingSize * 1.3, 1.0, 12.0);
-
-    float core = 1.0 - smoothstep(0.08, 0.85, length(position));
-    float hueShift = clamp(aTone + core * 0.36 + thinking * (aSeed * 0.18 + thoughtFlow * 0.22), 0.0, 1.0);
-    vec3 color = mix(uColorA, uColorB, smoothstep(0.18, 0.78, hueShift));
-    color = mix(color, uColorC, clamp(smoothstep(0.48, 0.9, hueShift) * 0.62 + core * 0.2, 0.0, 0.84));
-    color = mix(color, vec3(0.88, 0.86, 0.92), core * 0.04);
-    vColor = color * (0.78 + core * 0.42 + uEnergy * 0.16 + cursorInfluence * 0.3 + thinking * thoughtFlow * 0.14);
-    vAlpha = (0.3 + aSeed * 0.58 + core * 0.06 + cursorInfluence * 0.23 + thinking * (0.06 + thoughtFlow * 0.14))
-      * (0.2 + entry * 0.8);
+    vPos = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
-const fragmentShader = `
-  varying vec3 vColor;
-  varying float vAlpha;
+const volumeFragment = `
+  precision highp float;
+  uniform float uTime;
+  uniform float uMode;
+  uniform float uEnergy;
+  uniform float uResponse;
+  uniform vec3 uCamPos;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  uniform vec3 uHot;
+  varying vec3 vPos;
+
+  float hash(vec3 p) {
+    p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+
+  float noise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash(i), hash(i + vec3(1.0, 0.0, 0.0)), f.x),
+          mix(hash(i + vec3(0.0, 1.0, 0.0)), hash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+      mix(mix(hash(i + vec3(0.0, 0.0, 1.0)), hash(i + vec3(1.0, 0.0, 1.0)), f.x),
+          mix(hash(i + vec3(0.0, 1.0, 1.0)), hash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
+      f.z
+    );
+  }
+
+  float fbm(vec3 p) {
+    return 0.52 * noise(p) + 0.31 * noise(p * 2.03) + 0.17 * noise(p * 4.11);
+  }
 
   void main() {
-    vec2 point = gl_PointCoord - vec2(0.5);
-    float radius = length(point);
-    float glow = exp(-radius * 13.0);
-    float core = 1.0 - smoothstep(0.06, 0.28, radius);
-    float alpha = (glow * 0.54 + core * 0.5) * vAlpha;
+    float listening = step(0.5, uMode) * (1.0 - step(1.5, uMode));
+    float thinking = step(1.5, uMode) * (1.0 - step(2.5, uMode));
+    float speaking = step(2.5, uMode) * (1.0 - step(3.5, uMode));
+    float alert = step(3.5, uMode);
+
+    vec3 rd = normalize(vPos - uCamPos);
+    vec3 ro = uCamPos;
+    float radius = 1.12;
+    float b = dot(ro, rd);
+    float c = dot(ro, ro) - radius * radius;
+    float h = b * b - c;
+    if (h < 0.0) discard;
+    h = sqrt(h);
+    float t0 = max(0.0, -b - h);
+    float t1 = -b + h;
+    if (t1 <= t0) discard;
+
+    float dt = (t1 - t0) / 48.0;
+    vec3 acc = vec3(0.0);
+    float alpha = 0.0;
+    float pulse = 0.88 + 0.12 * sin(uTime * (1.05 + listening * 1.6 + speaking * 2.4));
+    float swirl = uTime * (0.11 + thinking * 0.62 + listening * 0.16 + speaking * 0.28);
+
+    for (int i = 0; i < 48; i += 1) {
+      float t = t0 + (float(i) + 0.5) * dt;
+      vec3 p = ro + rd * t;
+      float cs = cos(swirl * 0.42);
+      float sn = sin(swirl * 0.42);
+      vec3 q = vec3(p.x * cs - p.z * sn, p.y * 1.02, p.x * sn + p.z * cs);
+      float n = fbm(q * 1.85 + vec3(swirl * 0.55, swirl * 0.33, -swirl * 0.41));
+      float r = length(p + (n - 0.5) * (0.09 + thinking * 0.08));
+      if (r > 1.05) continue;
+
+      float core = exp(-r * r * 22.0);
+      float body = exp(-r * r * (5.6 - uEnergy * 1.9));
+      float veil = exp(-r * r * 2.35) * 0.58;
+      float filament = pow(max(n, 0.0), 2.2) * exp(-r * r * 4.6) * 0.62;
+      float density = (core * 2.4 + body * 1.28 + veil + filament) * pulse;
+      density *= 0.5 + uEnergy * 0.92 + listening * 0.22 + speaking * 0.34 + uResponse * 0.24;
+      density = max(density, 0.0) * dt * 3.6;
+
+      vec3 col = mix(uColorA, uColorB, clamp(0.92 - r * 1.25, 0.0, 1.0));
+      col = mix(col, uHot, core * (0.72 + speaking * 0.22));
+      if (alert > 0.5) col = mix(col, vec3(1.0, 0.78, 0.38), 0.28);
+
+      acc += col * density * (1.0 - alpha);
+      alpha += density * (1.0 - alpha);
+      if (alpha > 0.97) break;
+    }
+
+    if (alpha < 0.018) discard;
+    gl_FragColor = vec4(acc, clamp(alpha, 0.0, 1.0));
+  }
+`;
+
+const discVertex = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const hazeFragment = `
+  precision highp float;
+  uniform float uEnergy;
+  uniform float uTime;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float d = length(p);
+    if (d > 0.98) discard;
+    float pulse = 0.92 + 0.08 * sin(uTime * 1.15);
+    float glow = exp(-d * d * (4.6 - uEnergy * 1.5)) * (0.34 + uEnergy * 0.4) * pulse;
+    float rim = exp(-pow(d - 0.32, 2.0) * 28.0) * (0.1 + uEnergy * 0.08);
+    float alpha = glow + rim;
+    if (alpha < 0.01) discard;
+    vec3 col = mix(uColorA, uColorB, clamp(1.0 - d, 0.0, 1.0));
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const coreFragment = `
+  precision highp float;
+  uniform float uEnergy;
+  uniform float uTime;
+  uniform vec3 uHot;
+  uniform vec3 uColorB;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float d = length(p);
+    if (d > 0.98) discard;
+    float pulse = 0.9 + 0.1 * sin(uTime * 2.1);
+    float star = exp(-d * d * 42.0) * (0.95 + uEnergy * 0.55) * pulse;
+    float bloom = exp(-d * d * 9.5) * (0.45 + uEnergy * 0.4);
+    float alpha = star + bloom;
     if (alpha < 0.012) discard;
+    vec3 col = mix(uColorB, uHot, clamp(1.15 - d * 1.6, 0.0, 1.0));
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+  }
+`;
+
+const dustVertex = `
+  attribute float aSeed;
+  attribute float aSize;
+  uniform float uTime;
+  uniform float uEnergy;
+  uniform float uMode;
+  uniform float uPixelRatio;
+  uniform vec3 uColorA;
+  uniform vec3 uColorB;
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    float listening = step(0.5, uMode) * (1.0 - step(1.5, uMode));
+    float speaking = step(2.5, uMode) * (1.0 - step(3.5, uMode));
+    float phase = aSeed * 6.2831853;
+    vec3 p = position;
+    p += normalize(p + 0.001) * sin(uTime * (0.65 + aSeed) + phase) * (0.03 + uEnergy * 0.05);
+    p *= 1.0 + sin(uTime * 1.02 + phase) * 0.025;
+    vec4 viewPosition = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * viewPosition;
+    float depth = 4.4 / max(1.0, -viewPosition.z);
+    gl_PointSize = clamp(aSize * uPixelRatio * depth * (1.0 + uEnergy * 0.4), 4.0, 28.0);
+    float inner = 1.0 - smoothstep(0.08, 0.95, length(position));
+    vColor = mix(uColorA, uColorB, aSeed);
+    vAlpha = (0.05 + inner * 0.2 + uEnergy * 0.14 + listening * 0.07 + speaking * 0.09)
+      * (0.5 + aSeed * 0.5);
+  }
+`;
+
+const dustFragment = `
+  precision highp float;
+  varying vec3 vColor;
+  varying float vAlpha;
+  void main() {
+    vec2 p = gl_PointCoord - vec2(0.5);
+    float r = length(p);
+    if (r > 0.5) discard;
+    float glow = exp(-r * 8.4);
+    float alpha = glow * vAlpha;
+    if (alpha < 0.014) discard;
     gl_FragColor = vec4(vColor, alpha);
   }
 `;
 
-function createParticleGeometry() {
-  const positions = new Float32Array(PARTICLE_COUNT * 3);
-  const seeds = new Float32Array(PARTICLE_COUNT);
-  const sizes = new Float32Array(PARTICLE_COUNT);
-  const tones = new Float32Array(PARTICLE_COUNT);
-  let randomSeed = 781223;
-
+function createDustGeometry() {
+  const positions = new Float32Array(DUST_COUNT * 3);
+  const seeds = new Float32Array(DUST_COUNT);
+  const sizes = new Float32Array(DUST_COUNT);
+  let randomSeed = 901217;
   function random() {
     randomSeed = (randomSeed * 16807) % 2147483647;
     return (randomSeed - 1) / 2147483646;
   }
-
-  for (let index = 0; index < PARTICLE_COUNT; index += 1) {
-    const y = random() * 2 - 1;
-    const angle = random() * Math.PI * 2;
-    const horizontal = Math.sqrt(1 - y * y);
-    const shell = random() < 0.7;
-    const radius = shell
-      ? 0.9 + Math.pow(random(), 1.8) * 0.55
-      : Math.pow(random(), 1.05) * 0.82;
-    const offset = index * 3;
-
-    positions[offset] = Math.cos(angle) * horizontal * radius * ORB_RADIUS;
-    positions[offset + 1] = y * radius * ORB_RADIUS * 0.82;
-    positions[offset + 2] = Math.sin(angle) * horizontal * radius * ORB_RADIUS * 0.72;
-    seeds[index] = random();
-    sizes[index] = 1.25 + random() * (shell ? 2.0 : 1.4);
-    tones[index] = random();
+  for (let i = 0; i < DUST_COUNT; i += 1) {
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let tries = 0;
+    do {
+      x = random() * 2 - 1;
+      y = random() * 2 - 1;
+      z = random() * 2 - 1;
+      tries += 1;
+    } while (x * x + y * y + z * z > 1 && tries < 8);
+    const falloff = Math.pow(random(), 0.72);
+    const radius = 0.18 + falloff * 0.82;
+    const offset = i * 3;
+    positions[offset] = x * radius;
+    positions[offset + 1] = y * radius * 0.94;
+    positions[offset + 2] = z * radius;
+    seeds[i] = random();
+    sizes[i] = 7 + random() * 12;
   }
-
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
   geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-  geometry.setAttribute('aTone', new THREE.BufferAttribute(tones, 1));
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), ORB_RADIUS * 2.2);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.3);
   return geometry;
 }
 
-export function createParticleOrb(camera) {
-  const group = new THREE.Group();
-  group.position.y = -0.1;
-  const colorA = new THREE.Color();
-  const colorB = new THREE.Color();
-  const colorC = new THREE.Color();
-  const uniforms = {
-    uTime: { value: 0 },
-    uMode: { value: 0 },
-    uEnergy: { value: 0 },
-    uEntrance: { value: 0 },
-    uResponse: { value: 0 },
-    uPointerActive: { value: 0 },
-    uPointer: { value: new THREE.Vector2() },
-    uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.75) },
-    uColorA: { value: new THREE.Color() },
-    uColorB: { value: new THREE.Color() },
-    uColorC: { value: new THREE.Color() },
-  };
-  const material = new THREE.ShaderMaterial({
+function glowMaterial(vertexShader, fragmentShader, uniforms) {
+  return new THREE.ShaderMaterial({
     uniforms,
     vertexShader,
     fragmentShader,
     transparent: true,
     depthWrite: false,
+    depthTest: false,
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   });
-  const particles = new THREE.Points(createParticleGeometry(), material);
-  particles.frustumCulled = false;
-  group.add(particles);
+}
 
-  const raycaster = new THREE.Raycaster();
-  const pointerNdc = new THREE.Vector2();
-  const pointerTarget = new THREE.Vector2();
-  const pointerCurrent = new THREE.Vector2();
-  const pointerPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-  const pointerWorld = new THREE.Vector3();
+export function createParticleOrb(camera) {
+  const group = new THREE.Group();
+  const camLocal = new THREE.Vector3();
+  const colorA = new THREE.Color();
+  const colorB = new THREE.Color();
+  const uniforms = {
+    uTime: { value: 0 },
+    uMode: { value: 0 },
+    uEnergy: { value: 0.12 },
+    uResponse: { value: 0 },
+    uCamPos: { value: new THREE.Vector3() },
+    uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.75) },
+    uColorA: { value: INDIGO.clone() },
+    uColorB: { value: MAGENTA.clone() },
+    uHot: { value: HOT.clone() },
+  };
+
+  const volume = new THREE.Mesh(
+    new THREE.SphereGeometry(1.12, 48, 48),
+    glowMaterial(volumeVertex, volumeFragment, uniforms),
+  );
+  volume.material.side = THREE.BackSide;
+  volume.frustumCulled = false;
+
+  const haze = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.55, 2.55),
+    glowMaterial(discVertex, hazeFragment, uniforms),
+  );
+  haze.frustumCulled = false;
+
+  const core = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.88, 0.88),
+    glowMaterial(discVertex, coreFragment, uniforms),
+  );
+  core.frustumCulled = false;
+
+  const dust = new THREE.Points(
+    createDustGeometry(),
+    glowMaterial(dustVertex, dustFragment, uniforms),
+  );
+  dust.frustumCulled = false;
+
+  group.add(haze);
+  group.add(volume);
+  group.add(dust);
+  group.add(core);
+
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const modeIndex = { idle: 0, listening: 1, thinking: 2, speaking: 3, alert: 4 };
-  let pointerActive = false;
   let responseEnergy = 0;
 
-  function setPointer(clientX, clientY, width, height) {
-    pointerNdc.set((clientX / width) * 2 - 1, -(clientY / height) * 2 + 1);
-    raycaster.setFromCamera(pointerNdc, camera);
-    if (!raycaster.ray.intersectPlane(pointerPlane, pointerWorld)) return;
-    group.updateMatrixWorld(true);
-    group.worldToLocal(pointerWorld);
-    pointerTarget.set(pointerWorld.x, pointerWorld.y);
-    pointerActive = true;
-  }
-
-  function clearPointer() {
-    pointerActive = false;
-  }
-
+  function setPointer() {}
+  function clearPointer() {}
   function triggerResponse() {
     responseEnergy = 1;
   }
 
   function update(delta, elapsed, mode, speechLevel = 0) {
-    const motionScale = reducedMotion ? 0.32 : 1;
+    const motionScale = reducedMotion ? 0.28 : 1;
     const safeDelta = Math.min(delta, 0.05);
     const energy = THREE.MathUtils.clamp(speechLevel, 0, 1);
-    responseEnergy = Math.max(0, responseEnergy - safeDelta * 0.72);
-    pointerCurrent.lerp(pointerTarget, 1 - Math.exp(-safeDelta * 8));
+    responseEnergy = Math.max(0, responseEnergy - safeDelta * 0.7);
 
-    const palette = STATE_PALETTES[mode] ?? STATE_PALETTES.idle;
-    colorA.setHex(palette[0]).lerp(BLUE, mode === 'thinking' ? 0.08 : 0.02);
-    colorB.setHex(palette[1]).lerp(CYAN, mode === 'speaking' ? 0.08 : 0.02);
-    colorC.setHex(palette[2]).lerp(MAGENTA, mode === 'thinking' ? 0.08 : 0.02);
+    colorA.copy(INDIGO);
+    colorB.copy(MAGENTA);
+    if (mode === 'listening') {
+      colorA.lerp(VIOLET, 0.45);
+      colorB.lerp(HOT, 0.18);
+    } else if (mode === 'speaking') {
+      colorA.lerp(VIOLET, 0.35);
+      colorB.lerp(HOT, 0.32);
+    } else if (mode === 'thinking') {
+      colorA.lerp(new THREE.Color(0x4f46c8), 0.3);
+    } else if (mode === 'alert') {
+      colorA.lerp(new THREE.Color(0xf5c542), 0.28);
+    }
 
     uniforms.uTime.value = elapsed * motionScale;
     uniforms.uMode.value = modeIndex[mode] ?? 0;
     uniforms.uEnergy.value = mode === 'speaking'
-      ? Math.max(energy, 0.22 + Math.abs(Math.sin(elapsed * 8)) * 0.4)
-      : mode === 'thinking' ? 0.58 : mode === 'listening' ? 0.36 : 0.12;
-    uniforms.uEntrance.value = reducedMotion ? 1 : Math.min(1, elapsed / 2.4);
+      ? Math.max(energy, 0.46 + Math.abs(Math.sin(elapsed * 7.5)) * 0.4)
+      : mode === 'listening'
+        ? 0.5 + Math.abs(Math.sin(elapsed * 2.15)) * 0.14
+        : mode === 'thinking'
+          ? 0.42
+          : 0.3 + Math.abs(Math.sin(elapsed * 1.12)) * 0.08;
     uniforms.uResponse.value = responseEnergy;
-    uniforms.uPointerActive.value = pointerActive ? 1 : 0;
-    uniforms.uPointer.value.copy(pointerCurrent);
     uniforms.uColorA.value.copy(colorA);
     uniforms.uColorB.value.copy(colorB);
-    uniforms.uColorC.value.copy(colorC);
+    camLocal.copy(camera.position);
+    group.worldToLocal(camLocal);
+    uniforms.uCamPos.value.copy(camLocal);
 
-    group.rotation.y = elapsed * 0.08 * motionScale;
-    group.rotation.x = Math.sin(elapsed * 0.2) * 0.07 * motionScale;
-    const breath = Math.sin(elapsed * (mode === 'listening' ? 1.8 : mode === 'thinking' ? 1.45 : 1.05))
-      * (mode === 'thinking' ? 0.04 : 0.025);
-    const layoutScale = 1.08;
-    group.scale.setScalar(layoutScale * (1 + breath + responseEnergy * 0.035));
+    haze.quaternion.copy(camera.quaternion);
+    core.quaternion.copy(camera.quaternion);
+    const breath = Math.sin(elapsed * (mode === 'listening' ? 1.9 : mode === 'speaking' ? 2.45 : 1.05))
+      * (mode === 'idle' ? 0.016 : 0.03);
+    group.scale.setScalar(1.08 + breath + responseEnergy * 0.05);
   }
 
   return { group, update, setPointer, clearPointer, triggerResponse };

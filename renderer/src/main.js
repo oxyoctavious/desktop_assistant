@@ -13,14 +13,21 @@ const transcriptEl = document.querySelector('#transcript');
 const brainEl = document.querySelector('#sys-brain');
 const earsEl = document.querySelector('#sys-ears');
 const voiceEl = document.querySelector('#sys-voice');
+window.__orbErrors = [];
+window.addEventListener('error', (event) => {
+  window.__orbErrors.push(String(event.message || event.error || 'error'));
+});
+
 const scene = new THREE.Scene();
 const baseCameraFov = 36;
 const camera = new THREE.PerspectiveCamera(baseCameraFov, 1, 0.1, 100);
-camera.position.set(0, 0.08, 5.9);
+camera.position.set(0, 0.08, 4.35);
 camera.lookAt(0, 0, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.setClearColor(0x000000, 0);
 stage.prepend(renderer.domElement);
 
 let mode = 'idle';
@@ -54,9 +61,9 @@ function resizeRenderer() {
       2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(baseCameraFov / 2)) / aspectForFov),
     ),
   );
-  camera.position.z = width < 420 ? 6.55 : 5.85;
-  camera.position.y = 0.08;
-  camera.lookAt(0, -0.08, 0);
+  camera.position.z = width < 420 ? 4.85 : 4.35;
+  camera.position.y = 0.04;
+  camera.lookAt(0, 0, 0);
   camera.updateProjectionMatrix();
   renderer.setSize(width, height, false);
 }

@@ -3,19 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#030508" />
+    <meta name="theme-color" content="#07060c" />
     <title>O.R.I.O.N.</title>
     <style>
       :root {
         color-scheme: dark;
-        --bg: #030508;
-        --acc: #3ee6ff;
-        --teal: #2ad4c4;
-        --text: #e8f7ff;
-        --muted: #8aa4b3;
+        --bg: #07060c;
+        --acc: #8b7cff;
+        --magenta: #ff5ec8;
+        --text: #eee8f8;
+        --muted: #9a92b0;
         --line: color-mix(in srgb, var(--acc) 28%, transparent);
-        --panel: rgba(4, 12, 18, .72);
-        --danger: #ff8a6a;
+        --panel: rgba(12, 10, 20, .78);
+        --danger: #ff5d73;
+        --warn: #f5c542;
         font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
       }
       * { box-sizing: border-box; }
@@ -27,7 +28,7 @@
         overflow: hidden;
         color: var(--text);
         background:
-          radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--acc) 12%, #071018) 0%, var(--bg) 58%, #000 100%);
+          radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--acc) 16%, #120c1c) 0%, var(--bg) 58%, #000 100%);
         -webkit-font-smoothing: antialiased;
       }
       .hud-grid {
@@ -173,7 +174,7 @@
         stroke: var(--acc);
         pointer-events: none;
         overflow: visible;
-        opacity: .22;
+        opacity: .32;
         filter: drop-shadow(0 0 6px color-mix(in srgb, var(--acc) 50%, transparent));
         transition: opacity .4s;
       }
@@ -182,13 +183,13 @@
       .r2 { animation: hud-rot 40s linear infinite reverse; }
       .r3 { animation: hud-rot 70s linear infinite; }
       .r4 { animation: hud-rot 22s linear infinite reverse; }
-      body[data-state="idle"] .hud-rings { opacity: .16; }
+      body[data-state="idle"] .hud-rings { opacity: .26; }
       body[data-state="listening"] .hud-rings,
       body[data-state="speaking"] .hud-rings { opacity: .42; }
       body[data-state="thinking"] .hud-rings { opacity: .55; }
       body[data-state="thinking"] .r2,
       body[data-state="thinking"] .r4 { animation-duration: 6s; }
-      body[data-state="alert"] .hud-rings { opacity: .5; stroke: var(--danger); }
+      body[data-state="alert"] .hud-rings { opacity: .5; stroke: var(--warn); }
       .hud-status {
         display: flex;
         align-items: center;
@@ -209,7 +210,7 @@
       body[data-state="listening"] .hud-dot,
       body[data-state="speaking"] .hud-dot,
       body[data-state="thinking"] .hud-dot { animation: hud-blink 1.2s ease-in-out infinite; }
-      body[data-state="alert"] .hud-dot { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+      body[data-state="alert"] .hud-dot { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
       .sys dl {
         display: grid;
         grid-template-columns: auto 1fr;
@@ -308,7 +309,7 @@
       }
       .mic[aria-pressed="true"] {
         background: var(--acc);
-        color: #001018;
+        color: #120814;
         border-color: var(--acc);
         box-shadow: 0 0 18px color-mix(in srgb, var(--acc) 55%, transparent);
       }
