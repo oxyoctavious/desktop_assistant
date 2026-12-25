@@ -5,400 +5,98 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#07060c" />
     <title>O.R.I.O.N.</title>
-    <style>
-      :root {
-        color-scheme: dark;
-        --bg: #07060c;
-        --acc: #8b7cff;
-        --magenta: #ff5ec8;
-        --text: #eee8f8;
-        --muted: #9a92b0;
-        --line: color-mix(in srgb, var(--acc) 28%, transparent);
-        --panel: rgba(12, 10, 20, .78);
-        --danger: #ff5d73;
-        --warn: #f5c542;
-        font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-      }
-      * { box-sizing: border-box; }
-      html, body { width: 100%; height: 100%; }
-      body {
-        margin: 0;
-        min-height: 100vh;
-        min-height: 100dvh;
-        overflow: hidden;
-        color: var(--text);
-        background:
-          radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--acc) 16%, #120c1c) 0%, var(--bg) 58%, #000 100%);
-        -webkit-font-smoothing: antialiased;
-      }
-      .hud-grid {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 0;
-        background-image:
-          linear-gradient(color-mix(in srgb, var(--acc) 6%, transparent) 1px, transparent 1px),
-          linear-gradient(90deg, color-mix(in srgb, var(--acc) 6%, transparent) 1px, transparent 1px);
-        background-size: 56px 56px;
-        mask-image: radial-gradient(ellipse at center, #000 28%, transparent 78%);
-      }
-      .shell {
-        position: relative;
-        z-index: 1;
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr) auto;
-        height: 100vh;
-        height: 100dvh;
-        padding: 14px 18px 12px;
-        gap: 10px;
-      }
-      .hud-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 16px;
-      }
-      .hud-brand {
-        font: 600 18px/1 "Cascadia Mono", Consolas, ui-monospace, monospace;
-        letter-spacing: .38em;
-        color: var(--acc);
-        text-shadow: 0 0 14px color-mix(in srgb, var(--acc) 55%, transparent);
-      }
-      .hud-chip {
-        padding: 6px 10px;
-        border: 1px solid color-mix(in srgb, var(--acc) 50%, transparent);
-        border-radius: 999px;
-        background: color-mix(in srgb, var(--acc) 10%, transparent);
-        color: var(--acc);
-        font: 600 11px/1 "Cascadia Mono", Consolas, monospace;
-        letter-spacing: .18em;
-        text-transform: uppercase;
-        white-space: nowrap;
-      }
-      body[data-link="offline"] .hud-chip {
-        border-color: color-mix(in srgb, var(--danger) 55%, transparent);
-        background: color-mix(in srgb, var(--danger) 12%, transparent);
-        color: var(--danger);
-      }
-      .hud-mid {
-        display: grid;
-        grid-template-columns: minmax(220px, 26vw) minmax(0, 1fr) minmax(210px, 24vw);
-        gap: 14px;
-        min-height: 0;
-      }
-      .panel {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        min-height: 0;
-        padding: 14px 16px;
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        background: linear-gradient(160deg, color-mix(in srgb, var(--acc) 7%, transparent), transparent 45%), var(--panel);
-        backdrop-filter: blur(10px) saturate(1.15);
-        box-shadow: 0 10px 40px rgba(0, 0, 0, .45), inset 0 1px 0 color-mix(in srgb, var(--acc) 16%, transparent);
-      }
-      .panel::before, .panel::after {
-        content: "";
-        position: absolute;
-        width: 12px;
-        height: 12px;
-        border-color: var(--acc);
-        border-style: solid;
-      }
-      .panel::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: 14px; }
-      .panel::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: 14px; }
-      .panel h2 {
-        margin: 0 0 12px;
-        font: 600 11px/1 "Cascadia Mono", Consolas, monospace;
-        letter-spacing: .3em;
-        text-transform: uppercase;
-        color: var(--acc);
-      }
-      .log-body {
-        flex: 1;
-        min-height: 0;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        padding-right: 4px;
-        scrollbar-width: thin;
-        scrollbar-color: var(--line) transparent;
-      }
-      .log-line { margin: 0; font-size: 14px; line-height: 1.5; }
-      .log-line b {
-        display: block;
-        font: 600 10px/1.6 "Cascadia Mono", Consolas, monospace;
-        letter-spacing: .2em;
-        text-transform: uppercase;
-        color: var(--muted);
-      }
-      .log-line.orion b { color: var(--acc); }
-      .hint {
-        margin: 12px 0 0;
-        color: var(--muted);
-        font-size: 12px;
-        line-height: 1.45;
-      }
-      .hud-core-col {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        min-width: 0;
-        min-height: 0;
-      }
-      #stage {
-        position: relative;
-        width: min(56vh, 100%, 520px);
-        aspect-ratio: 1;
-        flex: none;
-      }
-      #stage canvas { display: block; width: 100%; height: 100%; }
-      .hud-core-hit {
-        position: absolute;
-        inset: 8%;
-        border: 0;
-        border-radius: 50%;
-        background: transparent;
-        cursor: pointer;
-      }
-      .hud-rings {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        fill: none;
-        stroke: var(--acc);
-        pointer-events: none;
-        overflow: visible;
-        opacity: .32;
-        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--acc) 50%, transparent));
-        transition: opacity .4s;
-      }
-      .hud-rings g { transform-origin: 200px 200px; }
-      .r1 { animation: hud-rot 120s linear infinite; }
-      .r2 { animation: hud-rot 40s linear infinite reverse; }
-      .r3 { animation: hud-rot 70s linear infinite; }
-      .r4 { animation: hud-rot 22s linear infinite reverse; }
-      body[data-state="idle"] .hud-rings { opacity: .26; }
-      body[data-state="listening"] .hud-rings,
-      body[data-state="speaking"] .hud-rings { opacity: .42; }
-      body[data-state="thinking"] .hud-rings { opacity: .55; }
-      body[data-state="thinking"] .r2,
-      body[data-state="thinking"] .r4 { animation-duration: 6s; }
-      body[data-state="alert"] .hud-rings { opacity: .5; stroke: var(--warn); }
-      .hud-status {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        margin-top: 8px;
-        font: 600 13px/1 "Cascadia Mono", Consolas, monospace;
-        letter-spacing: .35em;
-        text-transform: uppercase;
-        color: var(--acc);
-      }
-      .hud-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--acc);
-        box-shadow: 0 0 10px var(--acc);
-      }
-      body[data-state="listening"] .hud-dot,
-      body[data-state="speaking"] .hud-dot,
-      body[data-state="thinking"] .hud-dot { animation: hud-blink 1.2s ease-in-out infinite; }
-      body[data-state="alert"] .hud-dot { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
-      .sys dl {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 8px 12px;
-        margin: 0;
-        font-size: 13px;
-      }
-      .sys dt {
-        color: var(--muted);
-        font: 11px/1.7 "Cascadia Mono", Consolas, monospace;
-        letter-spacing: .14em;
-        text-transform: uppercase;
-      }
-      .sys dd {
-        margin: 0;
-        text-align: right;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .sys-id {
-        margin: 0 0 14px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--line);
-      }
-      .sys-id strong {
-        display: block;
-        font: 600 13px/1.3 "Cascadia Mono", Consolas, monospace;
-        letter-spacing: .12em;
-        color: var(--acc);
-      }
-      .sys-id span {
-        display: block;
-        margin-top: 6px;
-        color: var(--muted);
-        font-size: 11px;
-        line-height: 1.4;
-        white-space: normal;
-      }
-      .composer {
-        position: relative;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        padding: 8px;
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        background: var(--panel);
-        box-shadow: inset 0 1px 0 color-mix(in srgb, var(--acc) 16%, transparent);
-        backdrop-filter: blur(10px);
-      }
-      .composer::before, .composer::after {
-        content: "";
-        position: absolute;
-        width: 12px;
-        height: 12px;
-        border-color: var(--acc);
-        border-style: solid;
-      }
-      .composer::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: 16px; }
-      .composer::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: 16px; }
-      .composer:focus-within { border-color: var(--acc); }
-      .composer input {
-        min-width: 0;
-        flex: 1;
-        height: 44px;
-        padding: 0 12px;
-        border: 0;
-        outline: none;
-        background: transparent;
-        color: var(--text);
-        font: 15px "Segoe UI", sans-serif;
-      }
-      .composer input::placeholder { color: var(--muted); }
-      .composer button {
-        display: inline-flex;
-        flex: 0 0 auto;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: filter .18s ease, background .2s ease;
-      }
-      .composer button:hover { filter: brightness(1.12); }
-      .composer button:focus-visible, .composer input:focus-visible {
-        outline: 2px solid var(--acc);
-        outline-offset: 3px;
-      }
-      .mic {
-        width: 48px;
-        height: 48px;
-        border-radius: 12px;
-        border: 1px solid var(--line);
-        background: transparent;
-        color: var(--muted);
-      }
-      .mic[aria-pressed="true"] {
-        background: var(--acc);
-        color: #120814;
-        border-color: var(--acc);
-        box-shadow: 0 0 18px color-mix(in srgb, var(--acc) 55%, transparent);
-      }
-      .mic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-      .send {
-        height: 44px;
-        padding: 0 16px;
-        border-radius: 12px;
-        border: 1px solid color-mix(in srgb, var(--acc) 55%, transparent);
-        background: color-mix(in srgb, var(--acc) 14%, transparent);
-        color: var(--text);
-        font: 700 11px "Cascadia Mono", Consolas, monospace;
-        letter-spacing: .14em;
-      }
-      #error {
-        min-height: 0;
-        margin: 0 2px;
-        color: var(--danger);
-        font: 12px "Segoe UI", sans-serif;
-        text-align: center;
-      }
-      @keyframes hud-rot { to { transform: rotate(360deg); } }
-      @keyframes hud-blink { 50% { opacity: .35; } }
-      @media (max-width: 1023px) {
-        .hud-mid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
-        .sys { display: none; }
-        .log { max-height: 28vh; order: 2; }
-        .hud-core-col { order: 1; }
-        #stage { width: min(70vw, 46vh); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .hud-rings g, .hud-dot { animation: none !important; }
-      }
-    </style>
+    <link rel="stylesheet" href="/src/ultron-hud.css" />
   </head>
-  <body data-state="idle" data-link="offline">
-    <div class="hud-grid" aria-hidden="true"></div>
-    <div class="shell">
-      <header class="hud-top">
-        <div class="hud-brand">O.R.I.O.N.</div>
-        <div class="hud-chip" id="hud-link">OFFLINE</div>
-      </header>
-      <div class="hud-mid">
-        <aside class="panel log">
-          <h2>TRANSCRIPT</h2>
-          <div class="log-body" id="transcript" role="log" aria-live="polite"></div>
-          <p class="hint">Press Space or tap the core, then speak. You can also type below.</p>
-        </aside>
-        <div class="hud-core-col">
-          <div id="stage">
-            <svg class="hud-rings" viewBox="0 0 400 400" aria-hidden="true">
-              <g class="r1"><circle cx="200" cy="200" r="186" stroke-width="0.7" opacity="0.4" /></g>
-              <g class="r2"><circle cx="200" cy="200" r="172" stroke-width="1.35" stroke-dasharray="3 22" /></g>
-              <g class="r3">
-                <circle cx="200" cy="200" r="156" stroke-width="0.55" opacity="0.55" />
-                <circle cx="200" cy="200" r="156" stroke-width="7" stroke-dasharray="16 280" />
-              </g>
-              <g class="r4"><circle cx="200" cy="200" r="138" stroke-width="0.7" stroke-dasharray="1 9" /></g>
-            </svg>
-            <button class="hud-core-hit" id="core-hit" type="button" aria-label="Tap the core to speak"></button>
-          </div>
-          <div class="hud-status"><span class="hud-dot"></span><span id="hud-status">STANDBY</span></div>
+  <body>
+    <div class="jv jv-idle" id="hud" style="--acc: #b388ff" data-link="offline">
+      <div class="jv-grid" aria-hidden="true"></div>
+      <div class="jv-splash" aria-hidden="true">
+        <div class="jv-brand">O.R.I.O.N.</div>
+        <div class="jv-sub">Operational Reasoning &amp; Intelligent Operations Network</div>
+      </div>
+      <header class="jv-top">
+        <div>
+          <div class="jv-brand">O.R.I.O.N.</div>
+          <div class="jv-sub" id="hud-sub">Neural interface</div>
         </div>
-        <aside class="panel sys">
-          <h2>SYSTEM</h2>
-          <p class="sys-id">
-            <strong>O.R.I.O.N.</strong>
-            <span>Operational Reasoning &amp; Intelligent Operations Network</span>
-          </p>
-          <dl>
-            <dt>BRAIN</dt><dd id="sys-brain">Local</dd>
-            <dt>EARS</dt><dd id="sys-ears">MIC · review then send</dd>
-            <dt>VOICE</dt><dd id="sys-voice">Neural TTS</dd>
-          </dl>
+        <div class="jv-top-right">
+          <span class="jv-mode" id="hud-link">OFFLINE</span>
+          <div class="jv-clock" aria-label="Current time">
+            <span id="hud-clock">--:--</span>
+            <small id="hud-date"></small>
+          </div>
+        </div>
+      </header>
+      <div class="jv-dead" id="hud-offline" hidden role="alert">
+        <b>Backend offline.</b> Start <code>py renderer_app.py</code>
+      </div>
+      <main class="jv-stage">
+        <aside class="jv-panel jv-log" aria-label="Transcript">
+          <h2>TRANSCRIPT</h2>
+          <div class="jv-body">
+            <div>
+              <div class="jv-log-body" id="transcript" role="log" aria-live="polite"></div>
+              <p class="jv-hint">Press Space or tap the core, then speak. You can also type below.</p>
+            </div>
+          </div>
         </aside>
-      </div>
-      <div>
-        <form class="composer" id="command-form">
-          <button class="mic" id="listen" type="button" aria-label="Speak a command" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="9" y="4" width="6" height="10" rx="3" />
-              <path d="M6 11a6 6 0 0 0 12 0M12 17v3" />
+        <div class="jv-core-wrap">
+          <button class="jv-core" id="core-hit" type="button" aria-label="Tap the core to speak">
+            <svg viewBox="0 0 400 400" class="jv-rings" aria-hidden="true">
+              <g class="r1"><circle cx="200" cy="200" r="192" stroke-width="9" stroke-dasharray="1.4 5.3" opacity=".55" /></g>
+              <g class="r1"><circle cx="200" cy="200" r="192" stroke-width="16" stroke-dasharray="2.5 98" /></g>
+              <g class="r2"><circle cx="200" cy="200" r="172" stroke-width="2.5" stroke-dasharray="290 70" /></g>
+              <g class="r3"><circle cx="200" cy="200" r="156" stroke-width="7" stroke-dasharray="38 13" opacity=".3" /></g>
+              <g class="r4"><circle cx="200" cy="200" r="140" stroke-width="1.5" stroke-dasharray="210 230" /></g>
+              <g class="r5"><circle cx="200" cy="200" r="124" stroke-width="3" stroke-dasharray="60 120" opacity=".8" /></g>
+              <circle cx="200" cy="200" r="112" stroke-width="1" opacity=".5" />
+              <g class="jv-spin"><circle cx="200" cy="200" r="132" stroke-width="4" stroke-dasharray="90 740" /></g>
             </svg>
+            <canvas id="orb-canvas" class="jv-canvas"></canvas>
           </button>
-          <input id="command" autocomplete="off" placeholder="Ask ORION…" aria-label="Message ORION" />
-          <button class="send" type="submit">SEND</button>
-        </form>
-        <div id="error" role="status" aria-live="polite"></div>
-      </div>
+          <div class="jv-status" role="status">
+            <span class="jv-dot"></span>
+            <span id="hud-status">STANDBY</span>
+          </div>
+        </div>
+        <div class="jv-right">
+          <aside class="jv-panel jv-sys" aria-label="System status">
+            <h2>SYSTEM</h2>
+            <div class="jv-body">
+              <p class="sys-id">
+                <strong>O.R.I.O.N.</strong>
+                <span>Operational Reasoning &amp; Intelligent Operations Network</span>
+              </p>
+              <dl>
+                <dt>BRAIN</dt><dd id="sys-brain">Local</dd>
+                <dt>EARS</dt><dd id="sys-ears">MIC · review then send</dd>
+                <dt>VOICE</dt><dd id="sys-voice">Neural TTS</dd>
+              </dl>
+            </div>
+          </aside>
+          <aside class="jv-panel jv-now" aria-label="What ORION is doing">
+            <h2>NOW</h2>
+            <div class="jv-body">
+              <p class="jv-sum"><span class="jv-pulse" id="now-pulse"></span><span id="now-status">Standby</span></p>
+              <ol class="jv-feed" id="now-feed">
+                <li class="jv-hint">Nothing yet. Ask me to do something.</li>
+              </ol>
+            </div>
+          </aside>
+        </div>
+      </main>
+      <form class="jv-bar" id="command-form">
+        <button class="jv-mic" id="listen" type="button" aria-label="Speak a command" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="9" y="4" width="6" height="10" rx="3" />
+            <path d="M6 11a6 6 0 0 0 12 0M12 17v3" />
+          </svg>
+        </button>
+        <label class="sr-only" for="command">Message ORION</label>
+        <input id="command" autocomplete="off" placeholder="Ask ORION…" aria-label="Message ORION" />
+        <button class="jv-send" type="submit">SEND</button>
+      </form>
+      <div id="error" role="status" aria-live="polite"></div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

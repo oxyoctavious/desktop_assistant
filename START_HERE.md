@@ -12,7 +12,7 @@ npm.cmd install
 cd ..
 ```
 
-If `.venv` already exists, skip its creation. The browser HUD follows an Open Jarvis layout (transcript left, SYSTEM right, energy orb in the center, prompt bar below) with ORION’s charcoal + electric violet palette (`#8b7cff`) and a magenta core glow (`#ff5ec8`). Color and motion follow listening, thinking, and speaking. Use the prompt bar to chat or start voice input. Press Space or tap the core to listen, then review the transcript before SEND. The older model assets remain in `renderer\public\models\` but are not used by this interface.
+If `.venv` already exists, skip its creation. The browser HUD is the Open Ultron PC voice shell (transcript left, SYSTEM/NOW right, neural orb in the center, prompt bar below), rebranded to O.R.I.O.N. The orb is Ultron’s WebGL2 neural renderer, hue-shifted to Ultron’s violet accent (`#b388ff`) rather than Ultron red. Press Space or tap the core to listen, then review the transcript before SEND. Pilot/mouse automation is not included. The older model assets remain in `renderer\public\models\` but are not used by this interface.
 
 ## Start ORION
 

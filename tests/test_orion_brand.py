@@ -24,10 +24,10 @@ def test_hud_html_uses_orion_header_and_prompt():
     assert "EARS" in html
     assert "VOICE" in html
     assert "Press Space or tap the core" in html
-    assert "--acc: #8b7cff" in html
-    assert "--magenta: #ff5ec8" in html
+    assert "--acc: #b388ff" in html
     assert "#3ee6ff" not in html
     assert "#ff2a1f" not in html
+    assert "orb-canvas" in html
     assert "PILOT" not in html
     assert 'id="listen"' in html
     assert "SEND" in html
