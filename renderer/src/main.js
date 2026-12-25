@@ -125,77 +125,63 @@ function setState(next) {
   if (next === 'alert') errorAt = performance.now();
 }
 
-window.addEventListener('message', (event) => {
-  const data = event.data;
-  if (!data || data.source !== 'luna' || typeof data.type !== 'string') return;
-  if (data.type === 'state') {
-    setState(data.state);
-    if (data.state === 'speaking') speechStartedAt = performance.now();
+function ingestEvent(event) {
+  if (!event || event.source !== 'luna' || typeof event.type !== 'string') return;
+  if (event.type === 'state') {
+    setState(event.state);
+    if (event.state === 'speaking') speechStartedAt = performance.now();
   }
-  if (data.type === 'response') {
-    appendTranscript('ORION', data.text);
-    if (String(data.text ?? '').trim()) {
-      doneAt = performance.now();
-      pushFeed('reply', data.text);
-    }
+  if (event.type === 'response') {
+    const reply = String(event.text ?? '').trim() || 'I did not return any text.';
+    appendTranscript('ORION', reply);
+    doneAt = performance.now();
+    pushFeed('reply', reply);
   }
-  if (data.type === 'system') applySystem(data);
-  if (data.type === 'speech-level') {
-    speechLevel = Math.min(1, Math.max(0, Number(data.level) || 0));
+  if (event.type === 'system') applySystem(event);
+  if (event.type === 'speech-level') {
+    speechLevel = Math.min(1, Math.max(0, Number(event.level) || 0));
     speechLevelLiveUntil = performance.now() + 220;
   }
-  if (data.type === 'transcript') {
-    commandInput.value = String(data.text ?? '');
+  if (event.type === 'transcript') {
+    commandInput.value = String(event.text ?? '');
     commandInput.focus();
-    pushFeed('heard', data.text);
+    pushFeed('heard', event.text);
   }
-  if (data.type === 'error') {
-    setError(String(data.text ?? 'Voice input failed.'));
+  if (event.type === 'error') {
+    setError(String(event.text ?? 'Voice input failed.'));
     errorAt = performance.now();
     if (mode === 'listening') setState('idle');
   }
-});
+}
+
+function decodeBridgeData(data) {
+  if (typeof data === 'string') return Promise.resolve(JSON.parse(data));
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    return data.text().then((text) => JSON.parse(text));
+  }
+  if (data instanceof ArrayBuffer) {
+    return Promise.resolve(JSON.parse(new TextDecoder().decode(data)));
+  }
+  if (ArrayBuffer.isView(data)) {
+    return Promise.resolve(JSON.parse(new TextDecoder().decode(data)));
+  }
+  return Promise.resolve(data);
+}
+
+window.addEventListener('message', (event) => ingestEvent(event.data));
 
 function connectAssistantBridge() {
   rendererSocket = new WebSocket('ws://127.0.0.1:8765');
+  rendererSocket.binaryType = 'arraybuffer';
   rendererSocket.addEventListener('open', () => {
     setLink(true);
     if (errorEl.textContent.startsWith('ORION backend is offline')) setError('');
     rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'hello' }));
   });
   rendererSocket.addEventListener('message', ({ data }) => {
-    try {
-      const event = JSON.parse(data);
-      if (event.source !== 'luna') return;
-      if (event.type === 'state') {
-        setState(event.state);
-        if (event.state === 'speaking') speechStartedAt = performance.now();
-      }
-      if (event.type === 'response') {
-        appendTranscript('ORION', event.text);
-        if (String(event.text ?? '').trim()) {
-          doneAt = performance.now();
-          pushFeed('reply', event.text);
-        }
-      }
-      if (event.type === 'system') applySystem(event);
-      if (event.type === 'speech-level') {
-        speechLevel = Math.min(1, Math.max(0, Number(event.level) || 0));
-        speechLevelLiveUntil = performance.now() + 220;
-      }
-      if (event.type === 'transcript') {
-        commandInput.value = String(event.text ?? '');
-        commandInput.focus();
-        pushFeed('heard', event.text);
-      }
-      if (event.type === 'error') {
-        setError(String(event.text ?? 'Voice input failed.'));
-        errorAt = performance.now();
-        if (mode === 'listening') setState('idle');
-      }
-    } catch (err) {
+    decodeBridgeData(data).then(ingestEvent).catch((err) => {
       console.warn('Invalid ORION bridge event:', err);
-    }
+    });
   });
   rendererSocket.addEventListener('close', () => {
     setLink(false);
@@ -249,7 +235,7 @@ window.addEventListener('keydown', (event) => {
   event.preventDefault();
   startListen();
 });
-window.lunaInterface = Object.freeze({ setState });
+window.lunaInterface = Object.freeze({ setState, ingest: ingestEvent });
 window.orionInterface = window.lunaInterface;
 
 const orb = NeuralOrb.create(canvas);

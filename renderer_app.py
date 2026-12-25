@@ -11,7 +11,7 @@ import time
 import urllib.request
 import webbrowser
 
-from luna.desktop_window import hud_wants_browser, open_desktop_hud
+from luna.desktop_window import hud_wants_browser, open_desktop_hud, push_event_to_hud
 from luna.renderer_bridge import RendererBridge
 from luna.voice import ListenResult, VoiceIO
 from main import LunaAssistant
@@ -83,7 +83,15 @@ def process_hud_query(assistant, voice, publish, query: str) -> None:
     print(f"OUTPUT: {text}", flush=True)
     publish("response", text=text)
     publish("state", state="speaking")
-    voice.speak(text, on_done=lambda: publish("state", state="idle"))
+
+    def after_speak() -> None:
+        err = str(getattr(voice, "last_error", "") or "").strip()
+        if err:
+            print(f"ERROR: {err}", flush=True)
+            publish("error", text=f"TTS failed: {err}")
+        publish("state", state="idle")
+
+    voice.speak(text, on_done=after_speak)
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -173,7 +181,12 @@ def main() -> None:
 
             threading.Thread(target=listen, daemon=True).start()
 
-    bridge = RendererBridge(host=BRIDGE_HOST, port=BRIDGE_PORT, on_message=handle_event)
+    bridge = RendererBridge(
+        host=BRIDGE_HOST,
+        port=BRIDGE_PORT,
+        on_message=handle_event,
+        on_publish=push_event_to_hud,
+    )
     if not bridge.wait_until_ready():
         raise SystemExit(
             "ORION's Python-to-renderer bridge could not start. Install project requirements with "

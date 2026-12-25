@@ -11,6 +11,7 @@ HUD_WIDTH = 1280
 HUD_HEIGHT = 800
 HUD_MIN_SIZE = (900, 600)
 _BROWSER_ENV = {"1", "true", "yes", "on", "browser"}
+_hud_window = None
 
 
 def hud_wants_browser(argv: Sequence[str] | None = None) -> bool:
@@ -22,6 +23,27 @@ def hud_wants_browser(argv: Sequence[str] | None = None) -> bool:
     parser.add_argument("--browser", action="store_true")
     args, _unknown = parser.parse_known_args(list(argv) if argv is not None else None)
     return bool(args.browser)
+
+
+def set_hud_window(window) -> None:
+    """Remember the live pywebview window so Python can inject HUD events."""
+    global _hud_window
+    _hud_window = window
+
+
+def push_event_to_hud(payload: str) -> None:
+    """Deliver a JSON event into the WebView even if WS recv is stuck."""
+    window = _hud_window
+    if window is None:
+        return
+    ingest = (
+        "window.orionInterface&&window.orionInterface.ingest&&"
+        f"window.orionInterface.ingest({payload})"
+    )
+    try:
+        window.evaluate_js(ingest)
+    except Exception:
+        pass
 
 
 def open_desktop_hud(url: str) -> bool:
@@ -36,7 +58,7 @@ def open_desktop_hud(url: str) -> bool:
         print("pywebview is not installed; opening the HUD in the browser.", flush=True)
         return False
     try:
-        webview.create_window(
+        window = webview.create_window(
             HUD_TITLE,
             url,
             width=HUD_WIDTH,
@@ -44,6 +66,7 @@ def open_desktop_hud(url: str) -> bool:
             min_size=HUD_MIN_SIZE,
             confirm_close=False,
         )
+        set_hud_window(window)
         print("ORION desktop window running. Close the window or press Ctrl+C to stop.", flush=True)
         webview.start(gui="edgechromium")
         return True
@@ -54,3 +77,5 @@ def open_desktop_hud(url: str) -> bool:
             flush=True,
         )
         return False
+    finally:
+        set_hud_window(None)
