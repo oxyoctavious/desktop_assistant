@@ -6,7 +6,7 @@ import argparse
 import os
 from typing import Sequence
 
-HUD_TITLE = "LUNA"
+HUD_TITLE = "O.R.I.O.N."
 HUD_WIDTH = 1280
 HUD_HEIGHT = 800
 HUD_MIN_SIZE = (900, 600)
@@ -44,7 +44,7 @@ def open_desktop_hud(url: str) -> bool:
             min_size=HUD_MIN_SIZE,
             confirm_close=False,
         )
-        print("LUNA desktop window running. Close the window or press Ctrl+C to stop.", flush=True)
+        print("ORION desktop window running. Close the window or press Ctrl+C to stop.", flush=True)
         webview.start(gui="edgechromium")
         return True
     except Exception as exc:

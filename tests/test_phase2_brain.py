@@ -50,7 +50,7 @@ def test_router_handles_deterministic_queries_with_zero_tokens():
     assert safe_calculate("__import__('os').system('dir')") is None
     assert not router.route("explain black holes briefly").handled
     identity = router.route("what is your usecase")
-    assert identity.handled and "Luna" in identity.response
+    assert identity.handled and "ORION" in identity.response
 
 
 def test_router_recognizes_identity_questions_with_small_typos():
@@ -59,7 +59,7 @@ def test_router_recognizes_identity_questions_with_small_typos():
     reply = router.route("wat is yor nam?")
 
     assert reply.handled and reply.intent == "identity"
-    assert "Luna" in reply.response
+    assert "ORION" in reply.response
 
 
 def test_memory_sliding_window_and_cache(tmp_path):

@@ -1,4 +1,4 @@
-"""Launch LUNA's desktop HUD (WebView2) backed by the existing Python assistant."""
+"""Launch ORION's desktop HUD (WebView2) backed by the existing Python assistant."""
 
 from pathlib import Path
 import argparse
@@ -40,7 +40,7 @@ def url_is_up(url: str) -> bool:
 
 
 def parse_args(argv=None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Start the LUNA desktop HUD.")
+    parser = argparse.ArgumentParser(description="Start the O.R.I.O.N. desktop HUD.")
     parser.add_argument(
         "--browser",
         action="store_true",
@@ -58,8 +58,8 @@ def main() -> None:
         raise SystemExit("Node.js was not found. Install Node.js, reopen PowerShell, and try again.")
     if port_in_use(BRIDGE_HOST, BRIDGE_PORT):
         raise SystemExit(
-            f"Port {BRIDGE_PORT} is already in use, so LUNA cannot start its 3D bridge. "
-            "Stop the other LUNA process (Gui.py or a leftover renderer_app.py) and retry."
+            f"Port {BRIDGE_PORT} is already in use, so ORION cannot start its 3D bridge. "
+            "Stop the other ORION process (Gui.py or a leftover renderer_app.py) and retry."
         )
 
     assistant = LunaAssistant(require_wake_word=True)
@@ -80,6 +80,24 @@ def main() -> None:
         voice.speak(message, on_done=lambda: bridge.publish("state", state="idle"))
 
     assistant.timers.set_callback(on_timer_alert)
+    assistant.digest.set_callback(on_timer_alert)
+
+    def publish_system() -> None:
+        if bridge is None:
+            return
+        provider, model, _key, _url = assistant.brain.resolve_provider()
+        if provider in ("none", "offline"):
+            brain = "Local · offline"
+        elif model:
+            brain = f"Local · {provider}/{model}"
+        else:
+            brain = f"Local · {provider}"
+        bridge.publish(
+            "system",
+            brain=brain,
+            ears="MIC · review then send",
+            voice=voice.display_voice_name(),
+        )
 
     def process_query(query: str) -> None:
         query = query.strip()
@@ -102,6 +120,9 @@ def main() -> None:
 
     def handle_event(event):
         kind = event.get("type")
+        if kind == "hello":
+            publish_system()
+            return
         if kind == "query":
             query = str(event.get("text", "")).strip()
             if not query:
@@ -132,7 +153,7 @@ def main() -> None:
     bridge = RendererBridge(host=BRIDGE_HOST, port=BRIDGE_PORT, on_message=handle_event)
     if not bridge.wait_until_ready():
         raise SystemExit(
-            "LUNA's Python-to-renderer bridge could not start. Install project requirements with "
+            "ORION's Python-to-renderer bridge could not start. Install project requirements with "
             f"'{Path(sys.executable).name} -m pip install -r requirements.txt'. Details: {bridge.last_error}"
         )
 
@@ -171,15 +192,17 @@ def main() -> None:
             raise RuntimeError("Renderer did not start at http://127.0.0.1:5173/")
 
     try:
+        assistant.digest.start()
         use_browser = args.browser or hud_wants_browser()
         if use_browser or not open_desktop_hud(URL):
             webbrowser.open(URL)
-            print("LUNA HUD running in the browser. Press Ctrl+C to stop.", flush=True)
+            print("ORION HUD running in the browser. Press Ctrl+C to stop.", flush=True)
             while True:
                 time.sleep(1)
     except KeyboardInterrupt:
         pass
     finally:
+        assistant.digest.stop()
         bridge.close()
         if owned_vite and server is not None:
             server.terminate()

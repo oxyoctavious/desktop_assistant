@@ -9,6 +9,7 @@ from typing import Callable, Optional
 
 from luna.auth import AuthManager
 from luna.brain import ONLINE_SYSTEM_PROMPT, LunaBrain
+from luna.briefing import MorningDigest, greeting_for_hour, parse_briefing_at
 from luna.config import LunaConfig
 from luna.knowledge import LocalKnowledgeBase
 from luna.memory import MemoryStore
@@ -86,6 +87,26 @@ class LunaAssistant:
         )
         self.orchestrator = AIOrchestrator(
             self.brain, self.tools, max_tool_calls=self.config.max_tool_calls
+        )
+        hhmm = parse_briefing_at(self.config.briefing_at)
+        self.digest = MorningDigest(
+            compose=self.compose_briefing,
+            hour=hhmm[0] if hhmm else 7,
+            minute=hhmm[1] if hhmm else 30,
+            enabled=hhmm is not None,
+            db_path=self.config.db_path,
+            now_fn=self._now,
+        )
+
+    def compose_briefing(self) -> str:
+        """Local-only digest: time, due reminders, tasks, PC telemetry. No mail or calendar."""
+        now = self._now()
+        due = self.timers.due_today_summary(now)
+        tasks = self.tools.list_tasks()
+        diag = self.telemetry.format_report(check_network=False)
+        return (
+            f"{greeting_for_hour(now.hour)} Briefing for {now.strftime('%A, %b %d at %H:%M')}. "
+            f"{due} {tasks} {diag}"
         )
 
     def _handle_memory_and_knowledge(self, query: str, lower: str) -> Optional[AssistantResponse]:
@@ -263,12 +284,7 @@ class LunaAssistant:
             "plan my day",
             "start my day",
         ):
-            now = self._now()
-            diag = self.telemetry.format_report(check_network=False)
-            tasks = self.tools.list_tasks()
-            return AssistantResponse(
-                f"Briefing for {now.strftime('%A, %b %d at %H:%M')}. {diag} {tasks}"
-            )
+            return AssistantResponse(self.compose_briefing())
 
         # One-command Coding Mode routine (0 tokens)
         if lower in ("coding mode", "start coding mode", "dev mode"):
@@ -426,16 +442,18 @@ class LunaAssistant:
 
         lower = query.lower()
 
-        if lower in ("luna quit", "quit", "exit"):
+        if lower in ("luna quit", "orion quit", "quit", "exit"):
             return AssistantResponse("Goodbye!", should_quit=True)
 
-        if "hey luna" in lower:
-            self.active = True
-            remainder = lower.replace("hey luna", "", 1).strip(" ,.!?")
-            if not remainder:
-                return AssistantResponse("Online and listening.")
-            query = remainder
-            lower = remainder
+        for wake in ("hey orion", "hey luna"):
+            if wake in lower:
+                self.active = True
+                remainder = lower.replace(wake, "", 1).strip(" ,.!?")
+                if not remainder:
+                    return AssistantResponse("Online and listening.")
+                query = remainder
+                lower = remainder
+                break
 
         if self.require_wake_word and not self.active:
             return AssistantResponse("")
@@ -505,18 +523,30 @@ class LunaAssistant:
 
 
 def run_text_cli(assistant: LunaAssistant) -> None:
-    print("Luna AI (F.R.I.D.A.Y. Text Mode). Type 'quit' to exit.")
-    assistant.timers.set_callback(lambda msg: print(f"\n[Luna Alert] {msg}\nYou: ", end="", flush=True))
+    print("ORION (text mode). Type 'quit' to exit.")
+    def on_alert(msg: str) -> None:
+        print(f"\n[ORION Alert] {msg}\nYou: ", end="", flush=True)
+
+    assistant.timers.set_callback(on_alert)
+    assistant.digest.set_callback(on_alert)
+    assistant.digest.start()
+    try:
+        _run_text_cli_loop(assistant)
+    finally:
+        assistant.digest.stop()
+
+
+def _run_text_cli_loop(assistant: LunaAssistant) -> None:
     while True:
         try:
             user_input = input("You: ")
         except (EOFError, KeyboardInterrupt):
-            print("\nLuna: Goodbye!")
+            print("\nORION: Goodbye!")
             break
 
         reply = assistant.handle_input(user_input)
         if reply.text:
-            print(f"Luna: {reply.text}")
+            print(f"ORION: {reply.text}")
         if reply.should_quit:
             break
 
@@ -527,27 +557,32 @@ def run_voice_cli(assistant: LunaAssistant) -> None:
     voice = VoiceIO.from_config(assistant.config, enabled_tts=True)
 
     def say(message: str) -> None:
-        print(f"Luna: {message}")
+        print(f"ORION: {message}")
         voice.speak(message)
 
     assistant.timers.set_callback(say)
-    say("Luna AI online. Systems nominal.")
-    while True:
-        print("Listening...")
-        heard = voice.listen_once()
-        if not heard.ok or not heard.text:
-            continue
+    assistant.digest.set_callback(say)
+    assistant.digest.start()
+    say("ORION online. Systems nominal.")
+    try:
+        while True:
+            print("Listening...")
+            heard = voice.listen_once()
+            if not heard.ok or not heard.text:
+                continue
 
-        print(f"You: {heard.text}")
-        reply = assistant.handle_input(heard.text)
-        if reply.text:
-            say(reply.text)
-        if reply.should_quit:
-            break
+            print(f"You: {heard.text}")
+            reply = assistant.handle_input(heard.text)
+            if reply.text:
+                say(reply.text)
+            if reply.should_quit:
+                break
+    finally:
+        assistant.digest.stop()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Luna AI Assistant")
+    parser = argparse.ArgumentParser(description="ORION — Operational Reasoning & Intelligent Operations Network")
     parser.add_argument(
         "--voice",
         action="store_true",

@@ -91,7 +91,7 @@ def _assistant(tmp_path, *, probe, key="sk-test", web_text="Web: Paris is the ca
 def test_easy_queries_never_hit_web_or_cloud(tmp_path):
     assistant, calls, looked_up, _mem = _assistant(tmp_path, probe=lambda _: False)
     assert "The answer is 42." in assistant.handle_input("what is 6 * 7").text
-    assert "Luna" in assistant.handle_input("what is your usecase").text
+    assert "ORION" in assistant.handle_input("what is your usecase").text
     assert "online" in assistant.handle_input("what is your usecase").text.lower()
     assert assistant.handle_input("add task Write tests").tokens_used == 0
     assert looked_up == []

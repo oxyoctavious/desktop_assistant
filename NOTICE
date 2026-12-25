@@ -1,0 +1,6 @@
+O.R.I.O.N. HUD includes frontend code copied from Open Ultron
+(https://github.com/codeWithNitish01/OpenUltron), which is a derivative of
+OpenJarvis, used under the Apache License, Version 2.0.
+
+See renderer/THIRD_PARTY/OpenUltron/LICENSE and
+renderer/THIRD_PARTY/OpenUltron/NOTICE for the original copyright notices.
