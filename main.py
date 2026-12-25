@@ -436,16 +436,18 @@ class LunaAssistant:
 
         lower = query.lower()
 
-        if lower in ("luna quit", "quit", "exit"):
+        if lower in ("luna quit", "orion quit", "quit", "exit"):
             return AssistantResponse("Goodbye!", should_quit=True)
 
-        if "hey luna" in lower:
-            self.active = True
-            remainder = lower.replace("hey luna", "", 1).strip(" ,.!?")
-            if not remainder:
-                return AssistantResponse("Online and listening.")
-            query = remainder
-            lower = remainder
+        for wake in ("hey orion", "hey luna"):
+            if wake in lower:
+                self.active = True
+                remainder = lower.replace(wake, "", 1).strip(" ,.!?")
+                if not remainder:
+                    return AssistantResponse("Online and listening.")
+                query = remainder
+                lower = remainder
+                break
 
         if self.require_wake_word and not self.active:
             return AssistantResponse("")
@@ -491,9 +493,9 @@ class LunaAssistant:
 
 
 def run_text_cli(assistant: LunaAssistant) -> None:
-    print("Luna AI (F.R.I.D.A.Y. Text Mode). Type 'quit' to exit.")
+    print("ORION (text mode). Type 'quit' to exit.")
     def on_alert(msg: str) -> None:
-        print(f"\n[Luna Alert] {msg}\nYou: ", end="", flush=True)
+        print(f"\n[ORION Alert] {msg}\nYou: ", end="", flush=True)
 
     assistant.timers.set_callback(on_alert)
     assistant.digest.set_callback(on_alert)
@@ -509,12 +511,12 @@ def _run_text_cli_loop(assistant: LunaAssistant) -> None:
         try:
             user_input = input("You: ")
         except (EOFError, KeyboardInterrupt):
-            print("\nLuna: Goodbye!")
+            print("\nORION: Goodbye!")
             break
 
         reply = assistant.handle_input(user_input)
         if reply.text:
-            print(f"Luna: {reply.text}")
+            print(f"ORION: {reply.text}")
         if reply.should_quit:
             break
 
@@ -525,13 +527,13 @@ def run_voice_cli(assistant: LunaAssistant) -> None:
     voice = VoiceIO.from_config(assistant.config, enabled_tts=True)
 
     def say(message: str) -> None:
-        print(f"Luna: {message}")
+        print(f"ORION: {message}")
         voice.speak(message)
 
     assistant.timers.set_callback(say)
     assistant.digest.set_callback(say)
     assistant.digest.start()
-    say("Luna AI online. Systems nominal.")
+    say("ORION online. Systems nominal.")
     try:
         while True:
             print("Listening...")
@@ -550,7 +552,7 @@ def run_voice_cli(assistant: LunaAssistant) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Luna AI Assistant")
+    parser = argparse.ArgumentParser(description="ORION — Operational Reasoning & Intelligent Operations Network")
     parser.add_argument(
         "--voice",
         action="store_true",

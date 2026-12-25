@@ -1,4 +1,4 @@
-"""Launch LUNA's browser-based 3D interface backed by the existing Python assistant."""
+"""Launch ORION's browser-based 3D interface backed by the existing Python assistant."""
 
 from pathlib import Path
 import socket
@@ -45,8 +45,8 @@ def main() -> None:
         raise SystemExit("Node.js was not found. Install Node.js, reopen PowerShell, and try again.")
     if port_in_use(BRIDGE_HOST, BRIDGE_PORT):
         raise SystemExit(
-            f"Port {BRIDGE_PORT} is already in use, so LUNA cannot start its 3D bridge. "
-            "Stop the other LUNA process (Gui.py or a leftover renderer_app.py) and retry."
+            f"Port {BRIDGE_PORT} is already in use, so ORION cannot start its 3D bridge. "
+            "Stop the other ORION process (Gui.py or a leftover renderer_app.py) and retry."
         )
 
     assistant = LunaAssistant()
@@ -101,7 +101,7 @@ def main() -> None:
     bridge = RendererBridge(host=BRIDGE_HOST, port=BRIDGE_PORT, on_message=handle_event)
     if not bridge.wait_until_ready():
         raise SystemExit(
-            "LUNA's Python-to-renderer bridge could not start. Install project requirements with "
+            "ORION's Python-to-renderer bridge could not start. Install project requirements with "
             f"'{Path(sys.executable).name} -m pip install -r requirements.txt'. Details: {bridge.last_error}"
         )
 
@@ -130,7 +130,7 @@ def main() -> None:
     try:
         webbrowser.open(URL)
         assistant.digest.start()
-        print("LUNA 3D interface running. Press Ctrl+C to stop.", flush=True)
+        print("ORION 3D interface running. Press Ctrl+C to stop.", flush=True)
         while True:
             time.sleep(1)
     except KeyboardInterrupt:

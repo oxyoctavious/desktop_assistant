@@ -7,6 +7,10 @@ const responseEl = document.querySelector('#response');
 const commandInput = document.querySelector('#command');
 const commandForm = document.querySelector('#command-form');
 const listenButton = document.querySelector('#listen');
+const statusEl = document.querySelector('#hud-status');
+const modeEl = document.querySelector('#hud-mode');
+const timeEl = document.querySelector('#hud-time');
+const dateEl = document.querySelector('#hud-date');
 const scene = new THREE.Scene();
 const baseCameraFov = 36;
 const camera = new THREE.PerspectiveCamera(baseCameraFov, innerWidth / innerHeight, 0.1, 100);
@@ -24,6 +28,26 @@ let speechLevel = 0;
 let speechStartedAt = 0;
 let speechLevelLiveUntil = 0;
 let rendererSocket;
+
+const STATE_LABELS = {
+  idle: 'STANDBY',
+  listening: 'LISTENING',
+  thinking: 'PROCESSING',
+  speaking: 'SPEAKING',
+  alert: 'ALERT',
+};
+
+function tickClock() {
+  const now = new Date();
+  if (timeEl) {
+    timeEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  if (dateEl) {
+    dateEl.textContent = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
+  }
+}
+tickClock();
+setInterval(tickClock, 1000);
 
 function resizeRenderer() {
   camera.aspect = innerWidth / innerHeight;
@@ -56,6 +80,9 @@ function setState(next) {
   mode = next;
   listenButton.setAttribute('aria-pressed', String(next === 'listening'));
   document.body.dataset.state = next;
+  const label = STATE_LABELS[next] || 'STANDBY';
+  if (statusEl) statusEl.textContent = label;
+  if (modeEl) modeEl.textContent = label;
 }
 
 function setResponse(text) {
@@ -81,7 +108,7 @@ window.addEventListener('message', (event) => {
 function connectAssistantBridge() {
   rendererSocket = new WebSocket('ws://127.0.0.1:8765');
   rendererSocket.addEventListener('open', () => {
-    if (errorEl.textContent.startsWith('LUNA backend is offline')) setError('');
+    if (errorEl.textContent.startsWith('ORION backend is offline')) setError('');
   });
   rendererSocket.addEventListener('message', ({ data }) => {
     try {
@@ -105,11 +132,11 @@ function connectAssistantBridge() {
         if (mode === 'listening') setState('idle');
       }
     } catch (err) {
-      console.warn('Invalid LUNA bridge event:', err);
+      console.warn('Invalid ORION bridge event:', err);
     }
   });
   rendererSocket.addEventListener('close', () => {
-    setError('LUNA backend is offline. Reconnecting…');
+    setError('ORION backend is offline. Reconnecting…');
     setTimeout(connectAssistantBridge, 1500);
   });
   rendererSocket.addEventListener('error', () => rendererSocket.close());
@@ -120,7 +147,7 @@ function sendQuery(text) {
   const payload = text.trim();
   if (!payload) return;
   if (rendererSocket?.readyState !== WebSocket.OPEN) {
-    setError('LUNA is reconnecting. Try again in a moment.');
+    setError('ORION is reconnecting. Try again in a moment.');
     return;
   }
 
@@ -137,13 +164,14 @@ commandForm.addEventListener('submit', (event) => {
 });
 listenButton.addEventListener('click', () => {
   if (rendererSocket?.readyState !== WebSocket.OPEN) {
-    setError('LUNA is reconnecting. Try again in a moment.');
+    setError('ORION is reconnecting. Try again in a moment.');
     return;
   }
   setError('');
   rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
 });
 window.lunaInterface = Object.freeze({ setState });
+window.orionInterface = window.lunaInterface;
 
 window.addEventListener('pointermove', (event) => {
   particleOrb.setPointer(event.clientX, event.clientY, innerWidth, innerHeight);

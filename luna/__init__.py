@@ -1,1 +1,1 @@
-"""Luna AI assistant package."""
+"""Luna AI assistant package (user-facing product: ORION)."""

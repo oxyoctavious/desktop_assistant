@@ -251,7 +251,7 @@ class TimerManager:
         prefix = "Missed reminder" if missed else "Alert"
         message = f"{prefix}: {entry.label} complete."
         try:
-            self._toaster("LUNA", message)
+            self._toaster("ORION", message)
         except Exception:
             pass
         if self._on_trigger is not None:

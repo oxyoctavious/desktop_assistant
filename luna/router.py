@@ -234,9 +234,9 @@ class LocalRouter:
             return RouteResult(
                 True,
                 "identity",
-                "I'm Luna, your F.R.I.D.A.Y.-inspired local desktop AI assistant. "
-                "I handle local PC tasks, notes, timers, and diagnostics, and I look "
-                "things up online when a question is hard.",
+                "I'm ORION, Operational Reasoning & Intelligent Operations Network — "
+                "your local desktop AI. I handle local PC tasks, notes, timers, and "
+                "diagnostics, and I look things up online when a question is hard.",
             )
 
         if "tell me a joke" in lower or lower == "joke":
@@ -246,7 +246,14 @@ class LocalRouter:
                 "Why do programmers prefer dark mode? Because light attracts bugs.",
             )
 
-        if lower in ("thanks", "thank you", "thank you luna", "thanks luna"):
+        if lower in (
+            "thanks",
+            "thank you",
+            "thank you luna",
+            "thanks luna",
+            "thank you orion",
+            "thanks orion",
+        ):
             return RouteResult(True, "thanks", "You're welcome!")
 
         if lower in ("help", "what can you do", "commands"):

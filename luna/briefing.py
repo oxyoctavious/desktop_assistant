@@ -174,7 +174,7 @@ class MorningDigest:
         if not text:
             return
         try:
-            self._toaster("LUNA", text)
+            self._toaster("ORION", text)
         except Exception:
             pass
         callback = self._on_fire

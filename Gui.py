@@ -228,7 +228,7 @@ class LunaGUI:
         self._enable_telemetry_poll = enable_telemetry_poll
         self._telemetry_after_id: Optional[str] = None
 
-        self.root.title("LUNA // Tactical AI Interface")
+        self.root.title("O.R.I.O.N. — Operational Reasoning & Intelligent Operations Network")
         self.root.configure(bg=BG_DARK)
         self.root.geometry("700x660")
 
@@ -250,7 +250,7 @@ class LunaGUI:
 
         tk.Label(
             header,
-            text="LUNA // F.R.I.D.A.Y.",
+            text="O.R.I.O.N.",
             fg=FG_TEXT,
             bg=BG_DARK,
             font=("Segoe UI", 12, "bold"),
@@ -425,7 +425,7 @@ class LunaGUI:
         self._apply_mode()
         self._refresh_status()
         self._refresh_telemetry()
-        self.append_chat("Luna", "Systems nominal. Type a command, pick a chip, or click Speak.")
+        self.append_chat("ORION", "Systems nominal. Type a command, pick a chip, or click Speak.")
 
     def _on_root_destroy(self, event: tk.Event) -> None:
         if event.widget is self.root and self._telemetry_after_id is not None:
@@ -451,7 +451,7 @@ class LunaGUI:
 
     def _show_alert(self, message: str) -> None:
         self.output_var.set(message)
-        self.append_chat("Luna", message)
+        self.append_chat("ORION", message)
         self._set_face_state("alert")
         if self.tts_var.get():
             self.voice.speak(
@@ -511,7 +511,7 @@ class LunaGUI:
         if reply.text:
             self.output_var.set(reply.text)
             self.renderer.publish("response", text=reply.text)
-            self.append_chat("Luna", reply.text)
+            self.append_chat("ORION", reply.text)
             self._set_face_state("speaking")
             if self.tts_var.get():
                 self.voice.speak(
@@ -565,7 +565,7 @@ class LunaGUI:
         self._set_face_state("listening")
         self.output_var.set("Listening...")
         self.renderer.publish("state", state="listening", text="Listening...")
-        self.append_chat("Luna", "Listening...")
+        self.append_chat("ORION", "Listening...")
         threading.Thread(target=self._process_voice, daemon=True).start()
 
     def _process_voice(self) -> None:
@@ -577,7 +577,7 @@ class LunaGUI:
         if not ok or not text:
             msg = error or "Could not understand audio."
             self.output_var.set(msg)
-            self.append_chat("Luna", f"Mic notice: {msg}")
+            self.append_chat("ORION", f"Mic notice: {msg}")
             self._set_face_state("idle")
             return
         self.submit_query(text)
