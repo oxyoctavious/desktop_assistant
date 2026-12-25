@@ -3,24 +3,25 @@ import { createParticleOrb } from './particle_orb.js';
 
 const stage = document.querySelector('#stage');
 const errorEl = document.querySelector('#error');
-const responseEl = document.querySelector('#response');
 const commandInput = document.querySelector('#command');
 const commandForm = document.querySelector('#command-form');
 const listenButton = document.querySelector('#listen');
+const coreHit = document.querySelector('#core-hit');
 const statusEl = document.querySelector('#hud-status');
-const modeEl = document.querySelector('#hud-mode');
-const timeEl = document.querySelector('#hud-time');
-const dateEl = document.querySelector('#hud-date');
+const linkEl = document.querySelector('#hud-link');
+const transcriptEl = document.querySelector('#transcript');
+const brainEl = document.querySelector('#sys-brain');
+const earsEl = document.querySelector('#sys-ears');
+const voiceEl = document.querySelector('#sys-voice');
 const scene = new THREE.Scene();
 const baseCameraFov = 36;
-const camera = new THREE.PerspectiveCamera(baseCameraFov, innerWidth / innerHeight, 0.1, 100);
+const camera = new THREE.PerspectiveCamera(baseCameraFov, 1, 0.1, 100);
 camera.position.set(0, 0.08, 5.9);
 camera.lookAt(0, 0, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-stage.append(renderer.domElement);
+stage.prepend(renderer.domElement);
 
 let mode = 'idle';
 let started = performance.now();
@@ -37,20 +38,15 @@ const STATE_LABELS = {
   alert: 'ALERT',
 };
 
-function tickClock() {
-  const now = new Date();
-  if (timeEl) {
-    timeEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  }
-  if (dateEl) {
-    dateEl.textContent = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
-  }
+function setLink(online) {
+  document.body.dataset.link = online ? 'online' : 'offline';
+  if (linkEl) linkEl.textContent = online ? 'ONLINE' : 'OFFLINE';
 }
-tickClock();
-setInterval(tickClock, 1000);
 
 function resizeRenderer() {
-  camera.aspect = innerWidth / innerHeight;
+  const width = Math.max(1, stage.clientWidth);
+  const height = Math.max(1, stage.clientHeight);
+  camera.aspect = width / height;
   const aspectForFov = Math.min(camera.aspect, 1);
   camera.fov = Math.min(
     78,
@@ -58,14 +54,16 @@ function resizeRenderer() {
       2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(baseCameraFov / 2)) / aspectForFov),
     ),
   );
-  const short = innerHeight < 700;
-  camera.position.z = innerWidth < 760 ? (short ? 7.55 : 6.85) : (short ? 6.85 : 6.05);
-  camera.position.y = short ? 0.18 : 0.12;
-  camera.lookAt(0, -0.12, 0);
+  camera.position.z = width < 420 ? 6.55 : 5.85;
+  camera.position.y = 0.08;
+  camera.lookAt(0, -0.08, 0);
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(width, height, false);
 }
 addEventListener('resize', resizeRenderer);
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(resizeRenderer).observe(stage);
+}
 resizeRenderer();
 
 const particleOrb = createParticleOrb(camera);
@@ -75,6 +73,18 @@ function setError(message) {
   errorEl.textContent = message;
 }
 
+function appendTranscript(speaker, text) {
+  const clean = String(text ?? '').trim();
+  if (!clean || !transcriptEl) return;
+  const line = document.createElement('p');
+  line.className = `log-line ${speaker === 'ORION' ? 'orion' : 'you'}`;
+  const who = document.createElement('b');
+  who.textContent = speaker;
+  line.append(who, document.createTextNode(clean));
+  transcriptEl.append(line);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+}
+
 function setState(next) {
   if (!['idle', 'listening', 'thinking', 'speaking', 'alert'].includes(next)) return;
   mode = next;
@@ -82,13 +92,12 @@ function setState(next) {
   document.body.dataset.state = next;
   const label = STATE_LABELS[next] || 'STANDBY';
   if (statusEl) statusEl.textContent = label;
-  if (modeEl) modeEl.textContent = label;
 }
 
-function setResponse(text) {
-  responseEl.textContent = String(text ?? '').trim();
-  responseEl.classList.toggle('visible', Boolean(responseEl.textContent));
-  if (responseEl.textContent) particleOrb.triggerResponse();
+function applySystem(event) {
+  if (event.brain && brainEl) brainEl.textContent = event.brain;
+  if (event.ears && earsEl) earsEl.textContent = event.ears;
+  if (event.voice && voiceEl) voiceEl.textContent = event.voice;
 }
 
 window.addEventListener('message', (event) => {
@@ -98,7 +107,11 @@ window.addEventListener('message', (event) => {
     setState(data.state);
     if (data.state === 'speaking') speechStartedAt = performance.now();
   }
-  if (data.type === 'response') setResponse(data.text);
+  if (data.type === 'response') {
+    appendTranscript('ORION', data.text);
+    if (String(data.text ?? '').trim()) particleOrb.triggerResponse();
+  }
+  if (data.type === 'system') applySystem(data);
   if (data.type === 'speech-level') {
     speechLevel = THREE.MathUtils.clamp(Number(data.level) || 0, 0, 1);
     speechLevelLiveUntil = performance.now() + 220;
@@ -108,7 +121,9 @@ window.addEventListener('message', (event) => {
 function connectAssistantBridge() {
   rendererSocket = new WebSocket('ws://127.0.0.1:8765');
   rendererSocket.addEventListener('open', () => {
+    setLink(true);
     if (errorEl.textContent.startsWith('ORION backend is offline')) setError('');
+    rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'hello' }));
   });
   rendererSocket.addEventListener('message', ({ data }) => {
     try {
@@ -118,7 +133,11 @@ function connectAssistantBridge() {
         setState(event.state);
         if (event.state === 'speaking') speechStartedAt = performance.now();
       }
-      if (event.type === 'response') setResponse(event.text);
+      if (event.type === 'response') {
+        appendTranscript('ORION', event.text);
+        if (String(event.text ?? '').trim()) particleOrb.triggerResponse();
+      }
+      if (event.type === 'system') applySystem(event);
       if (event.type === 'speech-level') {
         speechLevel = THREE.MathUtils.clamp(Number(event.level) || 0, 0, 1);
         speechLevelLiveUntil = performance.now() + 220;
@@ -136,12 +155,23 @@ function connectAssistantBridge() {
     }
   });
   rendererSocket.addEventListener('close', () => {
+    setLink(false);
     setError('ORION backend is offline. Reconnecting…');
     setTimeout(connectAssistantBridge, 1500);
   });
   rendererSocket.addEventListener('error', () => rendererSocket.close());
 }
 connectAssistantBridge();
+
+function startListen() {
+  if (rendererSocket?.readyState !== WebSocket.OPEN) {
+    setError('ORION is reconnecting. Try again in a moment.');
+    return;
+  }
+  if (mode === 'listening') return;
+  setError('');
+  rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
+}
 
 function sendQuery(text) {
   const payload = text.trim();
@@ -152,7 +182,7 @@ function sendQuery(text) {
   }
 
   setError('');
-  setResponse('');
+  appendTranscript('YOU', payload);
   rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'query', text: payload }));
   setState('thinking');
   commandInput.value = '';
@@ -162,19 +192,21 @@ commandForm.addEventListener('submit', (event) => {
   event.preventDefault();
   sendQuery(commandInput.value);
 });
-listenButton.addEventListener('click', () => {
-  if (rendererSocket?.readyState !== WebSocket.OPEN) {
-    setError('ORION is reconnecting. Try again in a moment.');
-    return;
-  }
-  setError('');
-  rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'listen' }));
+listenButton.addEventListener('click', startListen);
+coreHit.addEventListener('click', startListen);
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space' || event.repeat) return;
+  const tag = (event.target && event.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || event.target === commandInput) return;
+  event.preventDefault();
+  startListen();
 });
 window.lunaInterface = Object.freeze({ setState });
 window.orionInterface = window.lunaInterface;
 
 window.addEventListener('pointermove', (event) => {
-  particleOrb.setPointer(event.clientX, event.clientY, innerWidth, innerHeight);
+  const box = stage.getBoundingClientRect();
+  particleOrb.setPointer(event.clientX - box.left, event.clientY - box.top, box.width, box.height);
 }, { passive: true });
 window.addEventListener('pointerout', (event) => {
   if (event.relatedTarget === null) particleOrb.clearPointer();

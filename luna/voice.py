@@ -141,6 +141,16 @@ class VoiceIO:
             self._worker_started = True
             threading.Thread(target=self._tts_loop, daemon=True, name="luna-tts").start()
 
+    def display_voice_name(self) -> str:
+        """User-facing TTS name for the HUD SYSTEM panel."""
+        if self.preferred_voice:
+            return self.preferred_voice
+        if self.engine == "sapi":
+            return "Windows SAPI"
+        if self.engine == "pyttsx3":
+            return "pyttsx3"
+        return DEFAULT_EDGE_VOICE
+
     def _edge_voice_name(self) -> str:
         if self.preferred_voice and looks_like_edge_voice(self.preferred_voice):
             return self.preferred_voice

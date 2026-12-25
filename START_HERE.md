@@ -12,7 +12,7 @@ npm.cmd install
 cd ..
 ```
 
-If `.venv` already exists, skip its creation. The browser HUD is an OpenJarvis/OpenUltron-style dark chrome around ORION’s neural sphere. Color and motion follow listening, thinking, and speaking. Use the prompt bar to chat or start voice input. The older model assets remain in `renderer\public\models\` but are not used by this interface.
+If `.venv` already exists, skip its creation. The browser HUD follows an Open Jarvis layout (transcript left, SYSTEM right, neural sphere in the center, prompt bar below) with ORION’s cyan/teal-on-black palette. Color and motion follow listening, thinking, and speaking. Use the prompt bar to chat or start voice input. Press Space or tap the core to listen, then review the transcript before SEND. The older model assets remain in `renderer\public\models\` but are not used by this interface.
 
 ## Start ORION
 

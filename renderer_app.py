@@ -68,8 +68,28 @@ def main() -> None:
     assistant.timers.set_callback(on_timer_alert)
     assistant.digest.set_callback(on_timer_alert)
 
+    def publish_system() -> None:
+        if bridge is None:
+            return
+        provider, model, _key, _url = assistant.brain.resolve_provider()
+        if provider in ("none", "offline"):
+            brain = "Local · offline"
+        elif model:
+            brain = f"Local · {provider}/{model}"
+        else:
+            brain = f"Local · {provider}"
+        bridge.publish(
+            "system",
+            brain=brain,
+            ears="MIC · review then send",
+            voice=voice.display_voice_name(),
+        )
+
     def handle_event(event):
         kind = event.get("type")
+        if kind == "hello":
+            publish_system()
+            return
         if kind == "query":
             query = str(event.get("text", "")).strip()
             if not query:

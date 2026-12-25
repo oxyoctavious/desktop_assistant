@@ -256,7 +256,7 @@ export function createParticleOrb(camera) {
     group.rotation.x = Math.sin(elapsed * 0.2) * 0.07 * motionScale;
     const breath = Math.sin(elapsed * (mode === 'listening' ? 1.8 : mode === 'thinking' ? 1.45 : 1.05))
       * (mode === 'thinking' ? 0.04 : 0.025);
-    const layoutScale = window.innerWidth < 760 ? 1 : 1.3;
+    const layoutScale = 1.08;
     group.scale.setScalar(layoutScale * (1 + breath + responseEnergy * 0.035));
   }
 

@@ -18,6 +18,14 @@ def test_hud_html_uses_orion_header_and_prompt():
     assert "Operational Reasoning" in html
     assert "Intelligent Operations Network" in html
     assert "Ask ORION" in html
+    assert "TRANSCRIPT" in html
+    assert "SYSTEM" in html
+    assert "BRAIN" in html
+    assert "EARS" in html
+    assert "VOICE" in html
+    assert "Press Space or tap the core" in html
+    assert "--acc: #3ee6ff" in html
+    assert "#ff2a1f" not in html
     assert "PILOT" not in html
     assert 'id="listen"' in html
     assert "SEND" in html
