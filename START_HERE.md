@@ -12,7 +12,7 @@ npm.cmd install
 cd ..
 ```
 
-If `.venv` already exists, skip its creation. The browser interface opens with an animated particle orb; its color and movement respond to LUNA's listening, thinking, and speaking states, replies, and pointer movement. Use the compact message bar to chat or start voice input. The older model assets remain in `renderer\public\models\` but are not used by this interface.
+If `.venv` already exists, skip its creation. The interface opens with an animated particle orb; its color and movement respond to LUNA's listening, thinking, and speaking states, replies, and pointer movement. Use the compact message bar to chat or start voice input. The older model assets remain in `renderer\public\models\` but are not used by this interface.
 
 ## Start LUNA
 
@@ -20,7 +20,15 @@ If `.venv` already exists, skip its creation. The browser interface opens with a
 py renderer_app.py
 ```
 
-This starts the local Python assistant and Vite renderer, then opens the 3D interface in the browser. Use the message field for text, **MIC** for speech input, and review the transcript before sending it. The Python assistant needs at least one configured AI provider for open-ended AI chat; local commands work without one.
+This starts the local Python assistant and Vite renderer, then opens the 3D HUD in a **native desktop window** (Edge WebView2 via pywebview), like Open Ultron — not a browser tab. Use the message field for text, **MIC** for speech input, and review the transcript before sending it. The Python assistant needs at least one configured AI provider for open-ended AI chat; local commands work without one.
+
+If WebView2 is missing, LUNA falls back to the default browser. To force the browser:
+
+```powershell
+py renderer_app.py --browser
+# or
+$env:LUNA_HUD_BROWSER='1'; py renderer_app.py
+```
 
 Do not run `Gui.py` at the same time: only `renderer_app.py` owns port 8765.
 

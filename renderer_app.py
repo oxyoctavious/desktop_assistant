@@ -1,6 +1,7 @@
-"""Launch LUNA's browser-based 3D interface backed by the existing Python assistant."""
+"""Launch LUNA's desktop HUD (WebView2) backed by the existing Python assistant."""
 
 from pathlib import Path
+import argparse
 import socket
 import subprocess
 import shutil
@@ -10,6 +11,7 @@ import time
 import urllib.request
 import webbrowser
 
+from luna.desktop_window import hud_wants_browser, open_desktop_hud
 from luna.renderer_bridge import RendererBridge
 from luna.voice import VoiceIO, should_process_voice
 from main import LunaAssistant
@@ -37,7 +39,18 @@ def url_is_up(url: str) -> bool:
         return False
 
 
+def parse_args(argv=None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Start the LUNA desktop HUD.")
+    parser.add_argument(
+        "--browser",
+        action="store_true",
+        help="Open the HUD in the default browser instead of a native WebView2 window",
+    )
+    return parser.parse_args(argv)
+
+
 def main() -> None:
+    args = parse_args()
     if not VITE_ENTRY.is_file():
         raise SystemExit("Renderer dependencies are missing. Run 'npm.cmd install' in the renderer folder.")
     node = shutil.which("node")
@@ -158,10 +171,12 @@ def main() -> None:
             raise RuntimeError("Renderer did not start at http://127.0.0.1:5173/")
 
     try:
-        webbrowser.open(URL)
-        print("LUNA 3D interface running. Press Ctrl+C to stop.", flush=True)
-        while True:
-            time.sleep(1)
+        use_browser = args.browser or hud_wants_browser()
+        if use_browser or not open_desktop_hud(URL):
+            webbrowser.open(URL)
+            print("LUNA HUD running in the browser. Press Ctrl+C to stop.", flush=True)
+            while True:
+                time.sleep(1)
     except KeyboardInterrupt:
         pass
     finally:
