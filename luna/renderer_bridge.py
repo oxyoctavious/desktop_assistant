@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import queue
 import threading
-from typing import Any
+from typing import Any, Callable, Optional
+
+
+PublishHook = Callable[[str], None]
 
 
 class RendererBridge:
@@ -16,12 +20,14 @@ class RendererBridge:
         port: int = 8765,
         on_message=None,
         bind: bool = True,
+        on_publish: Optional[PublishHook] = None,
     ) -> None:
         self.host = host
         self.port = port
         self.on_message = on_message
         self.bind = bind
-        self._clients: set[Any] = set()
+        self.on_publish = on_publish
+        self._clients: set[queue.SimpleQueue[str]] = set()
         self._lock = threading.Lock()
         self._server = None
         self._ready = threading.Event()
@@ -63,17 +69,25 @@ class RendererBridge:
         return self._server is not None and not self.last_error
 
     def _handle_client(self, websocket: Any) -> None:
+        outgoing: queue.SimpleQueue[str] = queue.SimpleQueue()
         with self._lock:
-            self._clients.add(websocket)
+            self._clients.add(outgoing)
         try:
-            for message in websocket:
+            while True:
+                self._drain_outgoing(websocket, outgoing)
+                try:
+                    message = websocket.recv(timeout=0.05)
+                except TimeoutError:
+                    continue
+                except Exception:
+                    break
                 if self.on_message is None:
                     continue
                 try:
                     event = json.loads(message)
                 except (json.JSONDecodeError, TypeError):
                     continue
-                # Dispatch off the receive thread so publish() can send on this socket.
+                # Dispatch off the receive thread so the pump can keep sending.
                 threading.Thread(
                     target=self._dispatch,
                     args=(event,),
@@ -82,7 +96,19 @@ class RendererBridge:
                 ).start()
         finally:
             with self._lock:
-                self._clients.discard(websocket)
+                self._clients.discard(outgoing)
+
+    def _drain_outgoing(self, websocket: Any, outgoing: queue.SimpleQueue[str]) -> None:
+        while True:
+            try:
+                payload = outgoing.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                websocket.send(payload)
+            except Exception as exc:
+                self.last_error = f"Send failed: {exc}"
+                raise
 
     def _dispatch(self, event: Any) -> None:
         try:
@@ -94,15 +120,14 @@ class RendererBridge:
         payload = json.dumps({"source": "luna", "type": event_type, **data}, ensure_ascii=False)
         with self._lock:
             clients = tuple(self._clients)
-        stale = []
-        for client in clients:
+        for outgoing in clients:
+            outgoing.put(payload)
+        hook = self.on_publish
+        if hook is not None:
             try:
-                client.send(payload)
-            except Exception:
-                stale.append(client)
-        if stale:
-            with self._lock:
-                self._clients.difference_update(stale)
+                hook(payload)
+            except Exception as exc:
+                self.last_error = f"Publish hook failed: {exc}"
 
     def close(self) -> None:
         if self._server is not None:

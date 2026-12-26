@@ -31,6 +31,9 @@ def test_hud_html_uses_orion_header_and_prompt():
     assert "PILOT" not in html
     assert 'id="listen"' in html
     assert "SEND" in html
+    js = (ROOT / "renderer" / "src" / "main.js").read_text(encoding="utf-8")
+    assert "function ingestEvent" in js
+    assert "orionInterface" in js
 
 
 def test_identity_and_wake_word_accept_orion(tmp_path):
