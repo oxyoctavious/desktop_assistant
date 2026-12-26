@@ -2,7 +2,13 @@
 
 import types
 
-from luna.desktop_window import HUD_TITLE, hud_wants_browser, open_desktop_hud
+from luna.desktop_window import (
+    HUD_TITLE,
+    hud_wants_browser,
+    open_desktop_hud,
+    push_event_to_hud,
+    set_hud_window,
+)
 
 
 def test_hud_wants_browser_flag():
@@ -49,3 +55,20 @@ def test_open_desktop_hud_falls_back_when_missing(monkeypatch):
 
     monkeypatch.setattr(builtins, "__import__", fake_import)
     assert open_desktop_hud("http://127.0.0.1:5173/") is False
+
+
+def test_push_event_to_hud_evaluates_ingest():
+    calls = []
+
+    class FakeWindow:
+        def evaluate_js(self, script):
+            calls.append(script)
+
+    set_hud_window(FakeWindow())
+    try:
+        push_event_to_hud('{"source":"luna","type":"response","text":"The time is 11:05."}')
+        assert calls
+        assert "orionInterface.ingest" in calls[0]
+        assert "The time is 11:05." in calls[0]
+    finally:
+        set_hud_window(None)

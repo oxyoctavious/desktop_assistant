@@ -11,9 +11,9 @@ import time
 import urllib.request
 import webbrowser
 
-from luna.desktop_window import hud_wants_browser, open_desktop_hud
+from luna.desktop_window import hud_wants_browser, open_desktop_hud, push_event_to_hud
 from luna.renderer_bridge import RendererBridge
-from luna.voice import VoiceIO, should_process_voice
+from luna.voice import ListenResult, VoiceIO
 from main import LunaAssistant
 
 
@@ -39,6 +39,61 @@ def url_is_up(url: str) -> bool:
         return False
 
 
+def apply_listen_result(publish, result: ListenResult) -> None:
+    """MIC is review-then-send: fill the composer, do not run the command."""
+    if result.ok:
+        print(f"INPUT: {result.text}", flush=True)
+        publish("transcript", text=result.text)
+        publish("state", state="idle", text="Review the transcript, then send it.")
+        return
+    print(f"ERROR: {result.error}", flush=True)
+    publish("error", text=result.error)
+    publish("state", state="idle")
+
+
+def start_hud_listen(voice, publish) -> None:
+    apply_listen_result(publish, voice.listen_once())
+
+
+def process_hud_query(assistant, voice, publish, query: str) -> None:
+    """Run a HUD SEND through the assistant and always surface a reply + TTS."""
+    query = query.strip()
+    if not query:
+        return
+    print(f"INPUT: {query}", flush=True)
+    publish("state", state="thinking", text=query)
+    try:
+        reply = assistant.handle_input(query)
+        text = str(getattr(reply, "text", "") or "").strip()
+    except Exception as exc:
+        text = f"I hit an error handling that: {exc}"
+        print(f"ERROR: {text}", flush=True)
+        publish("error", text=text)
+        publish("state", state="idle")
+        return
+    if not text:
+        text = (
+            "I did not have a reply for that. For the HUD, commands do not need "
+            "'Hey Luna' — try again, or start Ollama if you asked an open question."
+        )
+        print(f"ERROR: empty assistant reply for {query!r}", flush=True)
+        publish("error", text=text)
+        publish("state", state="idle")
+        return
+    print(f"OUTPUT: {text}", flush=True)
+    publish("response", text=text)
+    publish("state", state="speaking")
+
+    def after_speak() -> None:
+        err = str(getattr(voice, "last_error", "") or "").strip()
+        if err:
+            print(f"ERROR: {err}", flush=True)
+            publish("error", text=f"TTS failed: {err}")
+        publish("state", state="idle")
+
+    voice.speak(text, on_done=after_speak)
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Start the O.R.I.O.N. desktop HUD.")
     parser.add_argument(
@@ -62,7 +117,7 @@ def main() -> None:
             "Stop the other ORION process (Gui.py or a leftover renderer_app.py) and retry."
         )
 
-    assistant = LunaAssistant(require_wake_word=True)
+    assistant = LunaAssistant()
     bridge = None
     listen_lock = threading.Lock()
 
@@ -99,25 +154,6 @@ def main() -> None:
             voice=voice.display_voice_name(),
         )
 
-    def process_query(query: str) -> None:
-        query = query.strip()
-        if not query:
-            return
-        print(f"INPUT: {query}", flush=True)
-        bridge.publish("state", state="thinking", text=query)
-
-        def respond():
-            reply = assistant.handle_input(query)
-            if reply.text:
-                print(f"OUTPUT: {reply.text}", flush=True)
-            bridge.publish("response", text=reply.text)
-            if reply.text:
-                bridge.publish("state", state="speaking")
-                voice.speak(reply.text, on_done=lambda: bridge.publish("state", state="idle"))
-            else:
-                bridge.publish("state", state="idle")
-        threading.Thread(target=respond, daemon=True).start()
-
     def handle_event(event):
         kind = event.get("type")
         if kind == "hello":
@@ -127,47 +163,35 @@ def main() -> None:
             query = str(event.get("text", "")).strip()
             if not query:
                 return
-            process_query(query)
+            threading.Thread(
+                target=process_hud_query,
+                args=(assistant, voice, bridge.publish, query),
+                daemon=True,
+            ).start()
         elif kind == "listen":
+            if not listen_lock.acquire(blocking=False):
+                return
             bridge.publish("state", state="listening", text="Listening for your command…")
 
             def listen():
-                if not listen_lock.acquire(blocking=False):
-                    print("ERROR: Continuous microphone listener is already active.", flush=True)
-                    bridge.publish("state", state="idle")
-                    return
                 try:
-                    result = voice.listen_once()
+                    start_hud_listen(voice, bridge.publish)
                 finally:
                     listen_lock.release()
-                if result.ok:
-                    print(f"INPUT: {result.text}", flush=True)
-                    bridge.publish("transcript", text=result.text)
-                    process_query(result.text)
-                else:
-                    print(f"ERROR: {result.error}", flush=True)
-                    bridge.publish("error", text=result.error)
-                    bridge.publish("state", state="idle")
+
             threading.Thread(target=listen, daemon=True).start()
 
-    bridge = RendererBridge(host=BRIDGE_HOST, port=BRIDGE_PORT, on_message=handle_event)
+    bridge = RendererBridge(
+        host=BRIDGE_HOST,
+        port=BRIDGE_PORT,
+        on_message=handle_event,
+        on_publish=push_event_to_hud,
+    )
     if not bridge.wait_until_ready():
         raise SystemExit(
             "ORION's Python-to-renderer bridge could not start. Install project requirements with "
             f"'{Path(sys.executable).name} -m pip install -r requirements.txt'. Details: {bridge.last_error}"
         )
-
-    def continuous_voice_listener() -> None:
-        print("Wake-word mode: say 'Hey Luna' followed by a command.", flush=True)
-        while True:
-            with listen_lock:
-                result = voice.listen_once(timeout=4, phrase_time_limit=6)
-            if not result.ok:
-                continue
-            if should_process_voice(result.text, assistant.active):
-                process_query(result.text)
-
-    threading.Thread(target=continuous_voice_listener, daemon=True, name="luna-continuous-listener").start()
 
     owned_vite = False
     server = None
