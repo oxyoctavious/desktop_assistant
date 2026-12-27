@@ -430,6 +430,21 @@ class LunaBrain:
                 self.memory.add_turn(query, cached)
                 return BrainReply(text=cached, tokens_used=0, cached=True, provider="cache", model="local")
 
+        budget = self.memory.get_budget_status(
+            session_limit=self.config.session_token_budget,
+            daily_limit=self.config.daily_token_budget,
+        )
+        if not budget.allowed:
+            return BrainReply(
+                text=(
+                    f"{budget.reason} "
+                    f"Session usage: {budget.session_tokens}/{budget.session_limit or 'unlimited'}; "
+                    f"daily usage: {budget.daily_tokens}/{budget.daily_limit or 'unlimited'}."
+                ),
+                provider="offline",
+                model="local-router",
+            )
+
         classification = self.task_classifier.classify(
             query,
             has_tools=bool(tools),
@@ -533,6 +548,16 @@ class LunaBrain:
         prefer_online: bool = False,
     ) -> BrainReply:
         """Send a captured image and prompt through the active OpenAI-compatible provider."""
+        budget = self.memory.get_budget_status(
+            session_limit=self.config.session_token_budget,
+            daily_limit=self.config.daily_token_budget,
+        )
+        if not budget.allowed:
+            return BrainReply(
+                text=f"Vision unavailable: {budget.reason}",
+                provider="offline",
+                model="local-router",
+            )
         encoded = base64.b64encode(image_bytes).decode("ascii")
         messages = [
             {"role": "system", "content": ONLINE_SYSTEM_PROMPT},

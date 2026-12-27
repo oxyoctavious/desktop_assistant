@@ -141,6 +141,11 @@ def main() -> None:
         if bridge is None:
             return
         provider, model, _key, _url = assistant.brain.resolve_provider()
+        usage = assistant.memory.get_usage_summary()
+        budget = assistant.memory.get_budget_status(
+            session_limit=assistant.config.session_token_budget,
+            daily_limit=assistant.config.daily_token_budget,
+        )
         if provider in ("none", "offline"):
             brain = "Local · offline"
         elif model:
@@ -152,6 +157,14 @@ def main() -> None:
             brain=brain,
             ears="MIC · review then send",
             voice=voice.display_voice_name(),
+            usage_tokens=usage.total_tokens,
+            llm_calls=usage.llm_calls,
+            cache_hits=usage.cache_hits,
+            session_tokens=budget.session_tokens,
+            session_limit=budget.session_limit,
+            daily_tokens=budget.daily_tokens,
+            daily_limit=budget.daily_limit,
+            budget_allowed=budget.allowed,
         )
 
     def handle_event(event):
