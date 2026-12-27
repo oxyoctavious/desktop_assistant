@@ -35,6 +35,8 @@ class LunaConfig:
     max_tool_calls: int = 4
     provider_max_attempts: int = 2
     provider_retry_backoff: float = 0.25
+    daily_token_budget: int = 0
+    session_token_budget: int = 0
     db_path: Path = BASE_DIR / "data" / "luna.db"
     safe_files_dir: Path = BASE_DIR / "data" / "notes"
     tts_engine: str = "auto"
@@ -159,6 +161,12 @@ class LunaConfig:
             ),
             provider_retry_backoff=_backoff_env(
                 "LUNA_PROVIDER_RETRY_BACKOFF", 0.25
+            ),
+            daily_token_budget=_int_env(
+                "LUNA_DAILY_TOKEN_BUDGET", 0, minimum=0
+            ),
+            session_token_budget=_int_env(
+                "LUNA_SESSION_TOKEN_BUDGET", 0, minimum=0
             ),
             db_path=db_path,
             safe_files_dir=safe_files_dir,
