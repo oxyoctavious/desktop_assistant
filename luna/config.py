@@ -37,6 +37,7 @@ class LunaConfig:
     provider_retry_backoff: float = 0.25
     daily_token_budget: int = 0
     session_token_budget: int = 0
+    privacy_mode: str = "balanced"
     db_path: Path = BASE_DIR / "data" / "luna.db"
     safe_files_dir: Path = BASE_DIR / "data" / "notes"
     tts_engine: str = "auto"
@@ -115,6 +116,13 @@ class LunaConfig:
         else:
             online_fallback = raw_online in ("1", "true", "yes", "on")
 
+        privacy_mode = os.getenv(
+            "LUNA_PRIVACY_MODE",
+            "balanced",
+        ).strip().lower()
+        if privacy_mode not in ("local-only", "balanced", "cloud"):
+            privacy_mode = "balanced"
+
         raw_briefing = os.getenv("LUNA_BRIEFING_AT")
         if raw_briefing is None:
             briefing_at: Optional[str] = "07:30"
@@ -168,6 +176,7 @@ class LunaConfig:
             session_token_budget=_int_env(
                 "LUNA_SESSION_TOKEN_BUDGET", 0, minimum=0
             ),
+            privacy_mode=privacy_mode,
             db_path=db_path,
             safe_files_dir=safe_files_dir,
             tts_engine=tts_engine,

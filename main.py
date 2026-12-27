@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 from typing import Callable, Optional
 
+from luna.ai.privacy import PrivacyPolicy
+
 from luna.auth import AuthManager
 from luna.brain import ONLINE_SYSTEM_PROMPT, LunaBrain
 from luna.briefing import MorningDigest, greeting_for_hour, parse_briefing_at
@@ -320,6 +322,54 @@ class LunaAssistant:
     def _try_local_single(self, query: str) -> Optional[AssistantResponse]:
         """Try zero-token local handlers without calling any LLM."""
         lower = query.strip().lower()
+
+        privacy_match = re.match(
+            r"^privacy mode\s+(local-only|balanced|cloud)$",
+            lower,
+        )
+        if privacy_match:
+            mode = privacy_match.group(1)
+            self.memory.set_app_setting("privacy_mode", mode)
+            if hasattr(self.brain, "privacy_policy"):
+                disabled = [
+                    name
+                    for name in ("ollama", "huggingface", "gemini", "openai", "nvidia", "groq")
+                    if self.memory.get_app_setting(f"provider_enabled_{name}") == "0"
+                ]
+                self.brain.privacy_policy = PrivacyPolicy(
+                    mode=mode,
+                    disabled_providers=disabled,
+                )
+            return AssistantResponse(f"Privacy mode set to {mode}.")
+
+        provider_toggle = re.match(
+            r"^provider\s+(ollama|huggingface|hf|gemini|openai|nvidia|nim|groq)\s+(enable|disable)$",
+            lower,
+        )
+        if provider_toggle:
+            provider = provider_toggle.group(1)
+            if provider in ("hf",):
+                provider = "huggingface"
+            if provider == "nim":
+                provider = "nvidia"
+            enabled = provider_toggle.group(2) == "enable"
+            self.memory.set_app_setting(
+                f"provider_enabled_{provider}",
+                "1" if enabled else "0",
+            )
+            if hasattr(self.brain, "privacy_policy"):
+                disabled = [
+                    name
+                    for name in ("ollama", "huggingface", "gemini", "openai", "nvidia", "groq")
+                    if self.memory.get_app_setting(f"provider_enabled_{name}") == "0"
+                ]
+                self.brain.privacy_policy = PrivacyPolicy(
+                    mode=self.memory.get_app_setting("privacy_mode", self.config.privacy_mode),
+                    disabled_providers=disabled,
+                )
+            return AssistantResponse(
+                f"Provider {provider} {'enabled' if enabled else 'disabled'}."
+            )
 
         auth_result = self.auth.handle_query(query)
         if auth_result.handled:

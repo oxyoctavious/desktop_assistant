@@ -367,6 +367,25 @@ class MemoryStore:
             )
         return True
 
+    def set_app_setting(self, key: str, value: str) -> None:
+        clean_key = key.strip().lower()
+        if not clean_key:
+            return
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)
+                   ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value""",
+                (clean_key, value.strip()),
+            )
+
+    def get_app_setting(self, key: str, default: Optional[str] = None) -> Optional[str]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT setting_value FROM app_settings WHERE setting_key = ?",
+                (key.strip().lower(),),
+            ).fetchone()
+        return row[0] if row else default
+
     @staticmethod
     def _extract_keywords(text: str) -> set[str]:
         stop = {
