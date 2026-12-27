@@ -344,10 +344,16 @@ class LunaAssistant:
                 return AssistantResponse("Chat history cleared.")
             if route.intent == "usage":
                 stats = self.memory.get_usage_summary()
+                budget = self.memory.get_budget_status(
+                    session_limit=self.config.session_token_budget,
+                    daily_limit=self.config.daily_token_budget,
+                )
                 return AssistantResponse(
                     f"Tokens used: {stats.total_tokens} "
                     f"(prompt: {stats.prompt_tokens}, completion: {stats.completion_tokens}), "
-                    f"LLM calls: {stats.llm_calls}, cache hits: {stats.cache_hits}."
+                    f"LLM calls: {stats.llm_calls}, cache hits: {stats.cache_hits}. "
+                    f"Session: {budget.session_tokens}/{budget.session_limit or 'unlimited'}; "
+                    f"daily: {budget.daily_tokens}/{budget.daily_limit or 'unlimited'}."
                 )
             return AssistantResponse(route.response)
 

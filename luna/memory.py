@@ -19,6 +19,16 @@ class UsageSummary:
 
 
 @dataclass(frozen=True)
+class BudgetStatus:
+    session_tokens: int
+    session_limit: int
+    daily_tokens: int
+    daily_limit: int
+    allowed: bool
+    reason: str
+
+
+@dataclass(frozen=True)
 class MemoryFact:
     id: int
     text: str
@@ -34,6 +44,7 @@ class MemoryStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.max_history_turns = max_history_turns
+        self.session_started_at = time.time()
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
@@ -247,6 +258,80 @@ class MemoryStore:
             total_tokens=int(prompt_t) + int(comp_t),
             cache_hits=int(cache_hits),
             llm_calls=int(llm_calls),
+        )
+
+    def get_session_usage(self) -> tuple[int, int]:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    COALESCE(SUM(prompt_tokens), 0),
+                    COALESCE(SUM(completion_tokens), 0)
+                FROM usage_stats
+                WHERE created_at >= ? AND cached_hit = 0
+                """,
+                (self.session_started_at,),
+            ).fetchone()
+        return int(row[0]), int(row[1])
+
+    def get_daily_usage(self, now_fn=time.time) -> tuple[int, int]:
+        now = float(now_fn())
+        midnight = time.strftime(
+            "%Y-%m-%d",
+            time.localtime(now),
+        )
+        import datetime
+
+        day_start = datetime.datetime.strptime(midnight, "%Y-%m-%d").timestamp()
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    COALESCE(SUM(prompt_tokens), 0),
+                    COALESCE(SUM(completion_tokens), 0)
+                FROM usage_stats
+                WHERE created_at >= ? AND cached_hit = 0
+                """,
+                (day_start,),
+            ).fetchone()
+        return int(row[0]), int(row[1])
+
+    def get_budget_status(
+        self,
+        session_limit: int = 0,
+        daily_limit: int = 0,
+        now_fn=time.time,
+    ) -> BudgetStatus:
+        session_prompt, session_completion = self.get_session_usage()
+        session_tokens = session_prompt + session_completion
+        daily_prompt, daily_completion = self.get_daily_usage(now_fn=now_fn)
+        daily_tokens = daily_prompt + daily_completion
+
+        if session_limit > 0 and session_tokens >= session_limit:
+            return BudgetStatus(
+                session_tokens,
+                session_limit,
+                daily_tokens,
+                daily_limit,
+                False,
+                "Session token budget reached.",
+            )
+        if daily_limit > 0 and daily_tokens >= daily_limit:
+            return BudgetStatus(
+                session_tokens,
+                session_limit,
+                daily_tokens,
+                daily_limit,
+                False,
+                "Daily token budget reached.",
+            )
+        return BudgetStatus(
+            session_tokens,
+            session_limit,
+            daily_tokens,
+            daily_limit,
+            True,
+            "Token budgets allow provider calls.",
         )
 
     # --- Long-Term Fact Memory ---
