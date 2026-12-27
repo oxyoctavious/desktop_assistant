@@ -6,6 +6,7 @@ import json
 from typing import Any, Callable, Dict, List, Optional
 import urllib.request
 
+from luna.ai import OpenAICompatibleProviderAdapter, ProviderAdapter, ProviderRequest
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
 
@@ -113,11 +114,15 @@ class LunaBrain:
         memory: MemoryStore,
         client_factory: Optional[Callable[[str, Optional[str], Optional[str]], Any]] = None,
         ollama_probe: Callable[[str], bool] = is_ollama_running,
+        provider_adapter: Optional[ProviderAdapter] = None,
     ) -> None:
         self.config = config
         self.memory = memory
         self._client_factory = client_factory or self._default_client_factory
         self._ollama_probe = ollama_probe
+        self.provider_adapter = provider_adapter or OpenAICompatibleProviderAdapter(
+            client_factory=self._client_factory
+        )
 
     @staticmethod
     def _default_client_factory(
@@ -245,37 +250,25 @@ class LunaBrain:
             )
 
         try:
-            client = self._client_factory(api_key, base_url, provider)
-            params: Dict[str, Any] = {
-                "model": model,
-                "messages": messages,
-                "max_tokens": self.config.max_tokens,
-                "temperature": 0.4,
-            }
-            if tools:
-                params["tools"] = tools
-
-            response = client.chat.completions.create(**params)
-            choice = response.choices[0].message
-            text = (choice.content or "").strip()
-
-            usage = getattr(response, "usage", None)
-            prompt_t = int(getattr(usage, "prompt_tokens", 0) or 0)
-            comp_t = int(getattr(usage, "completion_tokens", 0) or 0)
+            provider_response = self.provider_adapter.chat(
+                ProviderRequest(
+                    provider=provider,
+                    model=model,
+                    api_key=api_key,
+                    base_url=base_url,
+                    messages=messages,
+                    max_tokens=self.config.max_tokens,
+                    temperature=0.4,
+                    tools=tuple(tools or ()) or None,
+                )
+            )
+            text = provider_response.text
+            prompt_t = provider_response.prompt_tokens
+            comp_t = provider_response.completion_tokens
             total_t = prompt_t + comp_t
 
             self.memory.record_usage(provider, model, prompt_t, comp_t, cached_hit=False)
-
-            parsed_tools = []
-            raw_calls = getattr(choice, "tool_calls", None) or []
-            for call in raw_calls:
-                fn = getattr(call, "function", None)
-                if fn:
-                    try:
-                        args = json.loads(fn.arguments or "{}")
-                    except json.JSONDecodeError:
-                        args = {}
-                    parsed_tools.append({"id": call.id, "name": fn.name, "arguments": args})
+            parsed_tools = list(provider_response.tool_calls)
 
             if text and not parsed_tools and include_memory:
                 self.memory.add_turn(query, text)
@@ -328,18 +321,20 @@ class LunaBrain:
         ]
 
         try:
-            client = self._client_factory(api_key, base_url, provider)
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                max_tokens=self.config.max_tokens,
-                temperature=0.3,
+            provider_response = self.provider_adapter.chat(
+                ProviderRequest(
+                    provider=provider,
+                    model=model,
+                    api_key=api_key,
+                    base_url=base_url,
+                    messages=messages,
+                    max_tokens=self.config.max_tokens,
+                    temperature=0.3,
+                )
             )
-            choice = response.choices[0].message
-            text = (choice.content or "").strip() or "I could not describe the image."
-            usage = getattr(response, "usage", None)
-            prompt_t = int(getattr(usage, "prompt_tokens", 0) or 0)
-            comp_t = int(getattr(usage, "completion_tokens", 0) or 0)
+            text = provider_response.text or "I could not describe the image."
+            prompt_t = provider_response.prompt_tokens
+            comp_t = provider_response.completion_tokens
             total_t = prompt_t + comp_t
             self.memory.record_usage(provider, model, prompt_t, comp_t, cached_hit=False)
             self.memory.add_turn(prompt, text)
