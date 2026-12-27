@@ -19,16 +19,22 @@ class LunaConfig:
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
     hf_token: Optional[str] = None
+    nvidia_api_key: Optional[str] = None
+    groq_api_key: Optional[str] = None
     llm_provider: str = "auto"
     llm_model: str = ""
     ollama_base_url: str = "http://localhost:11434/v1"
     hf_base_url: str = "https://router.huggingface.co/v1"
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
     voice_pin: Optional[str] = None
     auth_timeout_seconds: int = 300
     max_auth_attempts: int = 3
     max_tokens: int = 420
     history_turns: int = 10
     max_tool_calls: int = 4
+    provider_max_attempts: int = 2
+    provider_retry_backoff: float = 0.25
     db_path: Path = BASE_DIR / "data" / "luna.db"
     safe_files_dir: Path = BASE_DIR / "data" / "notes"
     tts_engine: str = "auto"
@@ -81,6 +87,18 @@ class LunaConfig:
                 return default
             return min(2.0, max(0.5, value))
 
+        def _backoff_env(name: str, default: float) -> float:
+            raw = os.getenv(name)
+            if not raw:
+                return default
+            try:
+                value = float(raw.strip())
+            except ValueError:
+                return default
+            if value < 0:
+                return default
+            return min(5.0, value)
+
         tts_engine = os.getenv("LUNA_TTS_ENGINE", "edge").strip().lower() or "edge"
         if tts_engine not in ("auto", "edge", "sapi"):
             tts_engine = "auto"
@@ -112,16 +130,36 @@ class LunaConfig:
                 or os.getenv("HUGGINGFACEHUB_API_TOKEN", "").strip()
                 or None
             ),
+            nvidia_api_key=(
+                os.getenv("NVIDIA_API_KEY", "").strip()
+                or os.getenv("NVCF_API_KEY", "").strip()
+                or None
+            ),
+            groq_api_key=os.getenv("GROQ_API_KEY", "").strip() or None,
             llm_provider=provider,
             llm_model=model,
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1").strip(),
             hf_base_url=os.getenv("HF_BASE_URL", "https://router.huggingface.co/v1").strip(),
+            nvidia_base_url=os.getenv(
+                "NVIDIA_NIM_BASE_URL",
+                "https://integrate.api.nvidia.com/v1",
+            ).strip(),
+            groq_base_url=os.getenv(
+                "GROQ_BASE_URL",
+                "https://api.groq.com/openai/v1",
+            ).strip(),
             voice_pin=pin,
             auth_timeout_seconds=_int_env("AUTH_TIMEOUT_SECONDS", 300),
             max_auth_attempts=_int_env("MAX_AUTH_ATTEMPTS", 3),
             max_tokens=_int_env("LUNA_MAX_TOKENS", 420, minimum=64, maximum=2048),
             history_turns=_int_env("LUNA_HISTORY_TURNS", 10, minimum=2, maximum=24),
             max_tool_calls=_int_env("LUNA_MAX_TOOL_CALLS", 4, minimum=1, maximum=8),
+            provider_max_attempts=_int_env(
+                "LUNA_PROVIDER_MAX_ATTEMPTS", 2, minimum=1, maximum=5
+            ),
+            provider_retry_backoff=_backoff_env(
+                "LUNA_PROVIDER_RETRY_BACKOFF", 0.25
+            ),
             db_path=db_path,
             safe_files_dir=safe_files_dir,
             tts_engine=tts_engine,

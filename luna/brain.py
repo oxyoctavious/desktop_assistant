@@ -3,9 +3,18 @@
 from dataclasses import dataclass
 import base64
 import json
+import time
 from typing import Any, Callable, Dict, List, Optional
 import urllib.request
 
+from luna.ai import (
+    OpenAICompatibleProviderAdapter,
+    ProviderAdapter,
+    ProviderRequest,
+)
+from luna.ai.registry import ModelRegistry
+from luna.ai.routing import RouteDecision, RoutingPolicy, TaskClassifier
+from luna.ai.resilience import ProviderRetryPolicy
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
 
@@ -45,6 +54,8 @@ DEFAULT_MODELS = {
     "huggingface": "Qwen/Qwen2.5-7B-Instruct",
     "gemini": "gemini-2.5-flash-lite",
     "openai": "gpt-4o-mini",
+    "nvidia": "nvidia/nemotron-3-ultra-550b-a55b",
+    "groq": "llama-3.3-70b-versatile",
 }
 
 GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -113,11 +124,52 @@ class LunaBrain:
         memory: MemoryStore,
         client_factory: Optional[Callable[[str, Optional[str], Optional[str]], Any]] = None,
         ollama_probe: Callable[[str], bool] = is_ollama_running,
+        provider_adapter: Optional[ProviderAdapter] = None,
+        model_registry: Optional[ModelRegistry] = None,
+        task_classifier: Optional[TaskClassifier] = None,
+        routing_policy: Optional[RoutingPolicy] = None,
+        retry_policy: Optional[ProviderRetryPolicy] = None,
+        sleep_fn: Callable[[float], None] = time.sleep,
     ) -> None:
         self.config = config
         self.memory = memory
         self._client_factory = client_factory or self._default_client_factory
         self._ollama_probe = ollama_probe
+        self.model_registry = model_registry or ModelRegistry.default()
+        self.task_classifier = task_classifier or TaskClassifier()
+        self.routing_policy = routing_policy or RoutingPolicy(self.model_registry)
+        self.retry_policy = retry_policy or ProviderRetryPolicy(
+            max_attempts=config.provider_max_attempts,
+            backoff_seconds=config.provider_retry_backoff,
+        )
+        self._sleep = sleep_fn
+        self.provider_adapter = provider_adapter or OpenAICompatibleProviderAdapter(
+            client_factory=self._client_factory
+        )
+
+    def resolve_provider_for_task(
+        self,
+        query: str,
+        *,
+        prefer_online: bool = False,
+        has_tools: bool = False,
+        has_vision: bool = False,
+    ) -> RouteDecision:
+        provider, model, api_key, base_url = self.resolve_provider(
+            prefer_online=prefer_online
+        )
+        classification = self.task_classifier.classify(
+            query,
+            has_tools=has_tools,
+            has_vision=has_vision,
+        )
+        return self.routing_policy.route(
+            provider,
+            model,
+            api_key,
+            base_url,
+            classification,
+        )
 
     @staticmethod
     def _default_client_factory(
@@ -143,6 +195,8 @@ class LunaBrain:
         pref = self.config.llm_provider
         if pref == "hf":
             pref = "huggingface"
+        if pref == "nim":
+            pref = "nvidia"
         if pref == "auto":
             if self._ollama_probe(self.config.ollama_base_url):
                 pref = "ollama"
@@ -156,6 +210,9 @@ class LunaBrain:
                 return ("none", "none", None, None)
 
         model = self.config.llm_model or DEFAULT_MODELS.get(pref, "gpt-4o-mini")
+        model = self.model_registry.resolve(pref, model)
+        if not model:
+            return ("none", "none", None, None)
         if pref == "ollama":
             if not self.config.llm_model and self._ollama_probe is is_ollama_running:
                 model = pick_ollama_model(
@@ -171,11 +228,156 @@ class LunaBrain:
             if not self.config.gemini_api_key:
                 return ("none", "none", None, None)
             return ("gemini", model, self.config.gemini_api_key, GEMINI_OPENAI_BASE_URL)
+        if pref == "nvidia":
+            if not self.config.nvidia_api_key:
+                return ("none", "none", None, None)
+            return (
+                "nvidia",
+                model,
+                self.config.nvidia_api_key,
+                self.config.nvidia_base_url,
+            )
+        if pref == "groq":
+            if not self.config.groq_api_key:
+                return ("none", "none", None, None)
+            return (
+                "groq",
+                model,
+                self.config.groq_api_key,
+                self.config.groq_base_url,
+            )
         if pref == "openai":
             if not self.config.openai_api_key:
                 return ("none", "none", None, None)
             return ("openai", model, self.config.openai_api_key, None)
         return ("none", "none", None, None)
+
+    def fallback_candidates(
+        self,
+        prefer_online: bool = False,
+    ) -> list[tuple[str, str, Optional[str], Optional[str]]]:
+        """Return an ordered compatibility fallback chain for provider calls."""
+        pref = self.config.llm_provider
+        if pref == "hf":
+            pref = "huggingface"
+        if pref == "nim":
+            pref = "nvidia"
+        if pref != "auto":
+            return [self.resolve_provider(prefer_online=prefer_online)]
+
+        candidates: list[tuple[str, str, Optional[str], Optional[str]]] = []
+        if self._ollama_probe(self.config.ollama_base_url):
+            model = self.config.llm_model or DEFAULT_MODELS["ollama"]
+            model = self.model_registry.resolve("ollama", model)
+            if model:
+                candidates.append(
+                    ("ollama", model, "ollama", self.config.ollama_base_url)
+                )
+        if self.config.hf_token:
+            model = (
+                DEFAULT_MODELS["huggingface"]
+                if candidates
+                else (self.config.llm_model or DEFAULT_MODELS["huggingface"])
+            )
+            model = self.model_registry.resolve("huggingface", model or "")
+            if model:
+                candidates.append(
+                    (
+                        "huggingface",
+                        model,
+                        self.config.hf_token,
+                        self.config.hf_base_url,
+                    )
+                )
+        if self.config.gemini_api_key:
+            model = DEFAULT_MODELS["gemini"]
+            model = self.model_registry.resolve("gemini", model)
+            if model:
+                candidates.append(
+                    (
+                        "gemini",
+                        model,
+                        self.config.gemini_api_key,
+                        GEMINI_OPENAI_BASE_URL,
+                    )
+                )
+        if self.config.nvidia_api_key:
+            model = DEFAULT_MODELS["nvidia"]
+            model = self.model_registry.resolve("nvidia", model)
+            if model:
+                candidates.append(
+                    (
+                        "nvidia",
+                        model,
+                        self.config.nvidia_api_key,
+                        self.config.nvidia_base_url,
+                    )
+                )
+        if self.config.groq_api_key:
+            model = DEFAULT_MODELS["groq"]
+            model = self.model_registry.resolve("groq", model)
+            if model:
+                candidates.append(
+                    (
+                        "groq",
+                        model,
+                        self.config.groq_api_key,
+                        self.config.groq_base_url,
+                    )
+                )
+        if prefer_online and self.config.openai_api_key:
+            model = DEFAULT_MODELS["openai"]
+            model = self.model_registry.resolve("openai", model)
+            if model:
+                candidates.append(
+                    (
+                        "openai",
+                        model,
+                        self.config.openai_api_key,
+                        None,
+                    )
+                )
+        return candidates or [("none", "none", None, None)]
+
+    def _chat_candidate(
+        self,
+        provider: str,
+        model: str,
+        api_key: str,
+        base_url: Optional[str],
+        messages: List[Dict[str, object]],
+        max_tokens: int,
+        temperature: float,
+        tools: Optional[tuple] = None,
+    ):
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, self.retry_policy.max_attempts + 1):
+            try:
+                return self.provider_adapter.chat(
+                    ProviderRequest(
+                        provider=provider,
+                        model=model,
+                        api_key=api_key,
+                        base_url=base_url,
+                        messages=messages,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        tools=tools,
+                    )
+                )
+            except Exception as exc:
+                last_exc = exc
+                if (
+                    attempt >= self.retry_policy.max_attempts
+                    or not self.retry_policy.is_retryable(exc)
+                ):
+                    break
+                delay = self.retry_policy.delay_for_attempt(attempt + 1)
+                if delay > 0:
+                    self._sleep(delay)
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("Provider returned no response")
 
     def _build_messages(
         self,
@@ -228,54 +430,81 @@ class LunaBrain:
                 self.memory.add_turn(query, cached)
                 return BrainReply(text=cached, tokens_used=0, cached=True, provider="cache", model="local")
 
-        provider, model, api_key, base_url = self.resolve_provider(prefer_online=prefer_online)
-        if provider == "none" or not api_key:
-            from luna.router import LocalRouter
+        classification = self.task_classifier.classify(
+            query,
+            has_tools=bool(tools),
+        )
+        provider_response = None
+        provider = "none"
+        model = "none"
+        last_error: Optional[Exception] = None
+        route_reasons: list[str] = []
 
-            suggestion = LocalRouter.suggest_command(query)
-            hint = f" Did you mean '{suggestion}'?" if suggestion else ""
+        for candidate in self.fallback_candidates(prefer_online=prefer_online):
+            candidate_provider, candidate_model, candidate_key, candidate_url = candidate
+            if candidate_provider in ("none", "offline") or not candidate_key:
+                continue
+            route = self.routing_policy.route(
+                candidate_provider,
+                candidate_model,
+                candidate_key,
+                candidate_url,
+                classification,
+            )
+            if not route.allowed:
+                route_reasons.append(route.reason)
+                continue
+            provider = candidate_provider
+            model = candidate_model
+            try:
+                provider_response = self._chat_candidate(
+                    provider=candidate_provider,
+                    model=candidate_model,
+                    api_key=candidate_key,
+                    base_url=candidate_url,
+                    messages=messages,
+                    max_tokens=self.config.max_tokens,
+                    temperature=0.4,
+                    tools=tuple(tools or ()) or None,
+                )
+                break
+            except Exception as exc:
+                last_error = exc
+
+        if provider_response is None:
+            if provider in ("none", "none") and not last_error:
+                from luna.router import LocalRouter
+
+                suggestion = LocalRouter.suggest_command(query)
+                hint = f" Did you mean '{suggestion}'?" if suggestion else ""
+                if route_reasons:
+                    intro = f"AI provider route blocked: {' '.join(route_reasons)} "
+                else:
+                    intro = "No live model is connected. "
+                return BrainReply(
+                    text=(
+                        intro
+                        + "Start Ollama for local chat, or set HF_TOKEN / a Gemini key. "
+                        + "I can still do time, math, tasks, notes, diagnostics, and remembered facts. "
+                        + f"Say 'help' for local commands.{hint}"
+                    ),
+                    provider="offline",
+                    model="local-router",
+                )
             return BrainReply(
-                text=(
-                    "No live model is connected. Start Ollama for local chat, or set HF_TOKEN / a Gemini key. "
-                    "I can still do time, math, tasks, notes, diagnostics, and remembered facts. "
-                    f"Say 'help' for local commands.{hint}"
-                ),
-                provider="offline",
-                model="local-router",
+                text=f"AI request failed ({provider}): {last_error}",
+                provider=provider,
+                model=model,
             )
 
         try:
-            client = self._client_factory(api_key, base_url, provider)
-            params: Dict[str, Any] = {
-                "model": model,
-                "messages": messages,
-                "max_tokens": self.config.max_tokens,
-                "temperature": 0.4,
-            }
-            if tools:
-                params["tools"] = tools
-
-            response = client.chat.completions.create(**params)
-            choice = response.choices[0].message
-            text = (choice.content or "").strip()
-
-            usage = getattr(response, "usage", None)
-            prompt_t = int(getattr(usage, "prompt_tokens", 0) or 0)
-            comp_t = int(getattr(usage, "completion_tokens", 0) or 0)
+            text = provider_response.text
+            prompt_t = provider_response.prompt_tokens
+            comp_t = provider_response.completion_tokens
             total_t = prompt_t + comp_t
 
             self.memory.record_usage(provider, model, prompt_t, comp_t, cached_hit=False)
-
-            parsed_tools = []
-            raw_calls = getattr(choice, "tool_calls", None) or []
-            for call in raw_calls:
-                fn = getattr(call, "function", None)
-                if fn:
-                    try:
-                        args = json.loads(fn.arguments or "{}")
-                    except json.JSONDecodeError:
-                        args = {}
-                    parsed_tools.append({"id": call.id, "name": fn.name, "arguments": args})
+            parsed_tools = list(provider_response.tool_calls)
 
             if text and not parsed_tools and include_memory:
                 self.memory.add_turn(query, text)
@@ -304,14 +533,6 @@ class LunaBrain:
         prefer_online: bool = False,
     ) -> BrainReply:
         """Send a captured image and prompt through the active OpenAI-compatible provider."""
-        provider, model, api_key, base_url = self.resolve_provider(prefer_online=prefer_online)
-        if provider == "none" or not api_key:
-            return BrainReply(
-                text="A live vision-capable model is not connected. Start Ollama with a vision model, or configure Gemini or OpenAI.",
-                provider="offline",
-                model="local-router",
-            )
-
         encoded = base64.b64encode(image_bytes).decode("ascii")
         messages = [
             {"role": "system", "content": ONLINE_SYSTEM_PROMPT},
@@ -327,19 +548,60 @@ class LunaBrain:
             },
         ]
 
-        try:
-            client = self._client_factory(api_key, base_url, provider)
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                max_tokens=self.config.max_tokens,
-                temperature=0.3,
+        classification = self.task_classifier.classify(prompt, has_vision=True)
+        provider_response = None
+        provider = "none"
+        model = "none"
+        last_error: Optional[Exception] = None
+        route_reasons: list[str] = []
+
+        for candidate in self.fallback_candidates(prefer_online=prefer_online):
+            candidate_provider, candidate_model, candidate_key, candidate_url = candidate
+            if candidate_provider in ("none", "offline") or not candidate_key:
+                continue
+            route = self.routing_policy.route(
+                candidate_provider,
+                candidate_model,
+                candidate_key,
+                candidate_url,
+                classification,
             )
-            choice = response.choices[0].message
-            text = (choice.content or "").strip() or "I could not describe the image."
-            usage = getattr(response, "usage", None)
-            prompt_t = int(getattr(usage, "prompt_tokens", 0) or 0)
-            comp_t = int(getattr(usage, "completion_tokens", 0) or 0)
+            if not route.allowed:
+                route_reasons.append(route.reason)
+                continue
+            provider = candidate_provider
+            model = candidate_model
+            try:
+                provider_response = self._chat_candidate(
+                    provider=candidate_provider,
+                    model=candidate_model,
+                    api_key=candidate_key,
+                    base_url=candidate_url,
+                    messages=messages,
+                    max_tokens=self.config.max_tokens,
+                    temperature=0.3,
+                )
+                break
+            except Exception as exc:
+                last_error = exc
+
+        if provider_response is None:
+            if route_reasons:
+                return BrainReply(
+                    text=f"A live vision-capable model is not connected. {' '.join(route_reasons)}",
+                    provider="offline",
+                    model="local-router",
+                )
+            return BrainReply(
+                text=f"Vision request failed ({provider}): {last_error}",
+                provider=provider,
+                model=model,
+            )
+
+        try:
+            text = provider_response.text or "I could not describe the image."
+            prompt_t = provider_response.prompt_tokens
+            comp_t = provider_response.completion_tokens
             total_t = prompt_t + comp_t
             self.memory.record_usage(provider, model, prompt_t, comp_t, cached_hit=False)
             self.memory.add_turn(prompt, text)
