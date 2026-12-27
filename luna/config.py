@@ -19,10 +19,14 @@ class LunaConfig:
     openai_api_key: Optional[str] = None
     gemini_api_key: Optional[str] = None
     hf_token: Optional[str] = None
+    nvidia_api_key: Optional[str] = None
+    groq_api_key: Optional[str] = None
     llm_provider: str = "auto"
     llm_model: str = ""
     ollama_base_url: str = "http://localhost:11434/v1"
     hf_base_url: str = "https://router.huggingface.co/v1"
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
     voice_pin: Optional[str] = None
     auth_timeout_seconds: int = 300
     max_auth_attempts: int = 3
@@ -112,10 +116,24 @@ class LunaConfig:
                 or os.getenv("HUGGINGFACEHUB_API_TOKEN", "").strip()
                 or None
             ),
+            nvidia_api_key=(
+                os.getenv("NVIDIA_API_KEY", "").strip()
+                or os.getenv("NVCF_API_KEY", "").strip()
+                or None
+            ),
+            groq_api_key=os.getenv("GROQ_API_KEY", "").strip() or None,
             llm_provider=provider,
             llm_model=model,
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1").strip(),
             hf_base_url=os.getenv("HF_BASE_URL", "https://router.huggingface.co/v1").strip(),
+            nvidia_base_url=os.getenv(
+                "NVIDIA_NIM_BASE_URL",
+                "https://integrate.api.nvidia.com/v1",
+            ).strip(),
+            groq_base_url=os.getenv(
+                "GROQ_BASE_URL",
+                "https://api.groq.com/openai/v1",
+            ).strip(),
             voice_pin=pin,
             auth_timeout_seconds=_int_env("AUTH_TIMEOUT_SECONDS", 300),
             max_auth_attempts=_int_env("MAX_AUTH_ATTEMPTS", 3),
