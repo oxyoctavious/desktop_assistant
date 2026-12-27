@@ -6,7 +6,12 @@ import json
 from typing import Any, Callable, Dict, List, Optional
 import urllib.request
 
-from luna.ai import OpenAICompatibleProviderAdapter, ProviderAdapter, ProviderRequest
+from luna.ai import (
+    OpenAICompatibleProviderAdapter,
+    ProviderAdapter,
+    ProviderRequest,
+)
+from luna.ai.registry import ModelRegistry
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
 
@@ -115,11 +120,13 @@ class LunaBrain:
         client_factory: Optional[Callable[[str, Optional[str], Optional[str]], Any]] = None,
         ollama_probe: Callable[[str], bool] = is_ollama_running,
         provider_adapter: Optional[ProviderAdapter] = None,
+        model_registry: Optional[ModelRegistry] = None,
     ) -> None:
         self.config = config
         self.memory = memory
         self._client_factory = client_factory or self._default_client_factory
         self._ollama_probe = ollama_probe
+        self.model_registry = model_registry or ModelRegistry.default()
         self.provider_adapter = provider_adapter or OpenAICompatibleProviderAdapter(
             client_factory=self._client_factory
         )
@@ -161,6 +168,9 @@ class LunaBrain:
                 return ("none", "none", None, None)
 
         model = self.config.llm_model or DEFAULT_MODELS.get(pref, "gpt-4o-mini")
+        model = self.model_registry.resolve(pref, model)
+        if not model:
+            return ("none", "none", None, None)
         if pref == "ollama":
             if not self.config.llm_model and self._ollama_probe is is_ollama_running:
                 model = pick_ollama_model(

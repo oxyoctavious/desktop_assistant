@@ -96,6 +96,7 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **Phase 4 in progress:** Added bounded, read-only extraction for `.xlsx` and `.docx` files placed under the configured safe files folder. XLSX returns worksheet names and a small cell preview; DOCX returns bounded paragraph text. Standard-library ZIP/XML parsing avoids new dependencies; document output is marked untrusted before LLM synthesis.
 - **Phase 4 limit:** This slice does not create or edit Office files, invoke Microsoft Office COM, read legacy `.doc`/`.xls`, or access files outside `safe_files_dir`. Creation/editing requires separate PREPARE/EXECUTE permission design.
 - **AI orchestration Phase A complete:** Added a provider-neutral adapter contract and OpenAI-compatible adapter, while preserving `LunaBrain.ask()`, `LunaBrain.ask_vision()`, existing provider selection, caching, and fake-client test compatibility.
+- **AI orchestration Phase B complete:** Added a backward-compatible model registry and capability metadata layer; known aliases resolve to provider model IDs while custom model IDs remain supported.
 - **Not implemented yet:** Study flows and progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
 - **Current branch at document creation:** `dev`.
 
