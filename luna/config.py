@@ -33,6 +33,8 @@ class LunaConfig:
     max_tokens: int = 420
     history_turns: int = 10
     max_tool_calls: int = 4
+    provider_max_attempts: int = 2
+    provider_retry_backoff: float = 0.25
     db_path: Path = BASE_DIR / "data" / "luna.db"
     safe_files_dir: Path = BASE_DIR / "data" / "notes"
     tts_engine: str = "auto"
@@ -84,6 +86,18 @@ class LunaConfig:
             if value <= 0:
                 return default
             return min(2.0, max(0.5, value))
+
+        def _backoff_env(name: str, default: float) -> float:
+            raw = os.getenv(name)
+            if not raw:
+                return default
+            try:
+                value = float(raw.strip())
+            except ValueError:
+                return default
+            if value < 0:
+                return default
+            return min(5.0, value)
 
         tts_engine = os.getenv("LUNA_TTS_ENGINE", "edge").strip().lower() or "edge"
         if tts_engine not in ("auto", "edge", "sapi"):
@@ -140,6 +154,12 @@ class LunaConfig:
             max_tokens=_int_env("LUNA_MAX_TOKENS", 420, minimum=64, maximum=2048),
             history_turns=_int_env("LUNA_HISTORY_TURNS", 10, minimum=2, maximum=24),
             max_tool_calls=_int_env("LUNA_MAX_TOOL_CALLS", 4, minimum=1, maximum=8),
+            provider_max_attempts=_int_env(
+                "LUNA_PROVIDER_MAX_ATTEMPTS", 2, minimum=1, maximum=5
+            ),
+            provider_retry_backoff=_backoff_env(
+                "LUNA_PROVIDER_RETRY_BACKOFF", 0.25
+            ),
             db_path=db_path,
             safe_files_dir=safe_files_dir,
             tts_engine=tts_engine,

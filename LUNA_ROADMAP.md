@@ -99,6 +99,7 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **AI orchestration Phase B complete:** Added a backward-compatible model registry and capability metadata layer; known aliases resolve to provider model IDs while custom model IDs remain supported.
 - **AI orchestration Phase C complete:** Added deterministic task classification and a capability-aware routing policy. `LunaBrain` exposes classified provider routes and blocks known registry models missing tool or vision capabilities; custom model IDs remain backward-compatible.
 - **AI orchestration Phase D complete:** Added explicit NVIDIA NIM and Groq provider configuration, the `nim` alias, NVIDIA/Groq base-URL overrides, model defaults, and compatibility tests.
+- **AI orchestration Phase E complete:** Added bounded retryable provider retries and ordered auto-mode fallback while preserving explicit-provider behavior.
 - **Copilot skill coverage complete:** Added repository-specific skills for core assistant engineering, desktop/voice/renderer work, Windows safety/testing, task routing, provider resilience, and budget/privacy/usage UI work.
 - **Not implemented yet:** Study flows and progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
 - **Current branch at document creation:** `dev`.

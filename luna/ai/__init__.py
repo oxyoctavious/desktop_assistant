@@ -10,6 +10,7 @@ from luna.ai.routing import (
     TaskClassifier,
     TaskType,
 )
+from luna.ai.resilience import ProviderRetryPolicy
 
 __all__ = [
     "OpenAICompatibleProviderAdapter",
@@ -23,4 +24,5 @@ __all__ = [
     "TaskClassification",
     "TaskClassifier",
     "TaskType",
+    "ProviderRetryPolicy",
 ]
