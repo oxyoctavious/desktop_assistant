@@ -52,6 +52,8 @@ DEFAULT_MODELS = {
     "huggingface": "Qwen/Qwen2.5-7B-Instruct",
     "gemini": "gemini-2.5-flash-lite",
     "openai": "gpt-4o-mini",
+    "nvidia": "nvidia/nemotron-3-ultra-550b-a55b",
+    "groq": "llama-3.3-70b-versatile",
 }
 
 GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -184,6 +186,8 @@ class LunaBrain:
         pref = self.config.llm_provider
         if pref == "hf":
             pref = "huggingface"
+        if pref == "nim":
+            pref = "nvidia"
         if pref == "auto":
             if self._ollama_probe(self.config.ollama_base_url):
                 pref = "ollama"
@@ -215,6 +219,24 @@ class LunaBrain:
             if not self.config.gemini_api_key:
                 return ("none", "none", None, None)
             return ("gemini", model, self.config.gemini_api_key, GEMINI_OPENAI_BASE_URL)
+        if pref == "nvidia":
+            if not self.config.nvidia_api_key:
+                return ("none", "none", None, None)
+            return (
+                "nvidia",
+                model,
+                self.config.nvidia_api_key,
+                self.config.nvidia_base_url,
+            )
+        if pref == "groq":
+            if not self.config.groq_api_key:
+                return ("none", "none", None, None)
+            return (
+                "groq",
+                model,
+                self.config.groq_api_key,
+                self.config.groq_base_url,
+            )
         if pref == "openai":
             if not self.config.openai_api_key:
                 return ("none", "none", None, None)

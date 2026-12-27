@@ -83,6 +83,18 @@ ORION prefers local Ollama when it is running (`LUNA_PROVIDER=auto`). It does no
 LUNA_PROVIDER=auto
 # Leave empty to auto-pick a local Ollama model (8B/7B if installed, else llama3.2:3b)
 # LUNA_MODEL=llama3.1:8b
+
+# NVIDIA NIM (Nemotron and other NIM models)
+# LUNA_PROVIDER=nvidia
+# NVIDIA_API_KEY=your-nvidia-api-key
+# NVIDIA_NIM_BASE_URL=https://integrate.api.nvidia.com/v1
+# LUNA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+
+# Groq
+# LUNA_PROVIDER=groq
+# GROQ_API_KEY=your-groq-api-key
+# GROQ_BASE_URL=https://api.groq.com/openai/v1
+# LUNA_MODEL=llama-3.3-70b-versatile
 LUNA_MAX_TOKENS=420
 LUNA_HISTORY_TURNS=10
 LUNA_MAX_TOOL_CALLS=4

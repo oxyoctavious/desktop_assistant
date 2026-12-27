@@ -63,6 +63,13 @@ class ModelRegistry:
                     capabilities=("chat", "tools", "vision"),
                     context_tokens=128000,
                 ),
+                ModelMetadata(
+                    alias="groq-llama",
+                    provider="groq",
+                    model_id="llama-3.3-70b-versatile",
+                    capabilities=("chat", "tools"),
+                    context_tokens=128000,
+                ),
             )
         )
 
