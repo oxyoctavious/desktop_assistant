@@ -101,6 +101,7 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **AI orchestration Phase D complete:** Added explicit NVIDIA NIM and Groq provider configuration, the `nim` alias, NVIDIA/Groq base-URL overrides, model defaults, and compatibility tests.
 - **AI orchestration Phase E complete:** Added bounded retryable provider retries and ordered auto-mode fallback while preserving explicit-provider behavior.
 - **AI orchestration Phase F complete:** Added additive usage/budget state, session/daily token limits, usage command reporting, and provider-neutral usage/budget fields on the existing renderer system event while preserving cache and legacy usage summaries.
+- **AI orchestration Phase G complete:** Added local-only/balanced/cloud privacy modes and persisted provider enable/disable settings that are enforced before provider calls.
 - **Copilot skill coverage complete:** Added repository-specific skills for core assistant engineering, desktop/voice/renderer work, Windows safety/testing, task routing, provider resilience, and budget/privacy/usage UI work.
 - **Not implemented yet:** Study flows and progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
 - **Current branch at document creation:** `dev`.

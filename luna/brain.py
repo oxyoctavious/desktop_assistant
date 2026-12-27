@@ -15,6 +15,7 @@ from luna.ai import (
 from luna.ai.registry import ModelRegistry
 from luna.ai.routing import RouteDecision, RoutingPolicy, TaskClassifier
 from luna.ai.resilience import ProviderRetryPolicy
+from luna.ai.privacy import PrivacyPolicy
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
 
@@ -130,6 +131,7 @@ class LunaBrain:
         routing_policy: Optional[RoutingPolicy] = None,
         retry_policy: Optional[ProviderRetryPolicy] = None,
         sleep_fn: Callable[[float], None] = time.sleep,
+        privacy_policy: Optional[PrivacyPolicy] = None,
     ) -> None:
         self.config = config
         self.memory = memory
@@ -143,6 +145,15 @@ class LunaBrain:
             backoff_seconds=config.provider_retry_backoff,
         )
         self._sleep = sleep_fn
+        disabled = [
+            name
+            for name in ("ollama", "huggingface", "gemini", "openai", "nvidia", "groq")
+            if self.memory.get_app_setting(f"provider_enabled_{name}") == "0"
+        ]
+        self.privacy_policy = privacy_policy or PrivacyPolicy(
+            mode=self.memory.get_app_setting("privacy_mode", config.privacy_mode) or config.privacy_mode,
+            disabled_providers=disabled,
+        )
         self.provider_adapter = provider_adapter or OpenAICompatibleProviderAdapter(
             client_factory=self._client_factory
         )
@@ -197,6 +208,11 @@ class LunaBrain:
             pref = "huggingface"
         if pref == "nim":
             pref = "nvidia"
+        privacy = self.privacy_policy.evaluate(pref)
+        if pref == "auto":
+            privacy = None
+        elif privacy is not None and not privacy.allowed:
+            return ("none", "none", None, None)
         if pref == "auto":
             if self._ollama_probe(self.config.ollama_base_url):
                 pref = "ollama"
@@ -208,6 +224,10 @@ class LunaBrain:
                 pref = "openai"
             else:
                 return ("none", "none", None, None)
+
+        privacy = self.privacy_policy.evaluate(pref)
+        if not privacy.allowed:
+            return ("none", "none", None, None)
 
         model = self.config.llm_model or DEFAULT_MODELS.get(pref, "gpt-4o-mini")
         model = self.model_registry.resolve(pref, model)
@@ -459,6 +479,10 @@ class LunaBrain:
             candidate_provider, candidate_model, candidate_key, candidate_url = candidate
             if candidate_provider in ("none", "offline") or not candidate_key:
                 continue
+            privacy = self.privacy_policy.evaluate(candidate_provider)
+            if not privacy.allowed:
+                route_reasons.append(privacy.reason)
+                continue
             route = self.routing_policy.route(
                 candidate_provider,
                 candidate_model,
@@ -583,6 +607,10 @@ class LunaBrain:
         for candidate in self.fallback_candidates(prefer_online=prefer_online):
             candidate_provider, candidate_model, candidate_key, candidate_url = candidate
             if candidate_provider in ("none", "offline") or not candidate_key:
+                continue
+            privacy = self.privacy_policy.evaluate(candidate_provider)
+            if not privacy.allowed:
+                route_reasons.append(privacy.reason)
                 continue
             route = self.routing_policy.route(
                 candidate_provider,

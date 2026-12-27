@@ -11,6 +11,7 @@ from luna.ai.routing import (
     TaskType,
 )
 from luna.ai.resilience import ProviderRetryPolicy
+from luna.ai.privacy import PrivacyPolicy, PrivacyDecision
 
 __all__ = [
     "OpenAICompatibleProviderAdapter",
@@ -25,4 +26,6 @@ __all__ = [
     "TaskClassifier",
     "TaskType",
     "ProviderRetryPolicy",
+    "PrivacyPolicy",
+    "PrivacyDecision",
 ]
