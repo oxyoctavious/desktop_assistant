@@ -12,6 +12,7 @@ from luna.ai import (
     ProviderRequest,
 )
 from luna.ai.registry import ModelRegistry
+from luna.ai.routing import RouteDecision, RoutingPolicy, TaskClassifier
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
 
@@ -121,14 +122,42 @@ class LunaBrain:
         ollama_probe: Callable[[str], bool] = is_ollama_running,
         provider_adapter: Optional[ProviderAdapter] = None,
         model_registry: Optional[ModelRegistry] = None,
+        task_classifier: Optional[TaskClassifier] = None,
+        routing_policy: Optional[RoutingPolicy] = None,
     ) -> None:
         self.config = config
         self.memory = memory
         self._client_factory = client_factory or self._default_client_factory
         self._ollama_probe = ollama_probe
         self.model_registry = model_registry or ModelRegistry.default()
+        self.task_classifier = task_classifier or TaskClassifier()
+        self.routing_policy = routing_policy or RoutingPolicy(self.model_registry)
         self.provider_adapter = provider_adapter or OpenAICompatibleProviderAdapter(
             client_factory=self._client_factory
+        )
+
+    def resolve_provider_for_task(
+        self,
+        query: str,
+        *,
+        prefer_online: bool = False,
+        has_tools: bool = False,
+        has_vision: bool = False,
+    ) -> RouteDecision:
+        provider, model, api_key, base_url = self.resolve_provider(
+            prefer_online=prefer_online
+        )
+        classification = self.task_classifier.classify(
+            query,
+            has_tools=has_tools,
+            has_vision=has_vision,
+        )
+        return self.routing_policy.route(
+            provider,
+            model,
+            api_key,
+            base_url,
+            classification,
         )
 
     @staticmethod
@@ -243,17 +272,33 @@ class LunaBrain:
                 self.memory.add_turn(query, cached)
                 return BrainReply(text=cached, tokens_used=0, cached=True, provider="cache", model="local")
 
-        provider, model, api_key, base_url = self.resolve_provider(prefer_online=prefer_online)
-        if provider == "none" or not api_key:
+        route = self.resolve_provider_for_task(
+            query,
+            prefer_online=prefer_online,
+            has_tools=bool(tools),
+        )
+        provider = route.provider
+        model = route.model
+        api_key = route.api_key
+        base_url = route.base_url
+        if not route.allowed:
             from luna.router import LocalRouter
 
             suggestion = LocalRouter.suggest_command(query)
             hint = f" Did you mean '{suggestion}'?" if suggestion else ""
+            if provider in ("none", "offline") or not api_key:
+                offline_intro = (
+                    "No live model is connected. "
+                    f"{route.reason} "
+                )
+            else:
+                offline_intro = f"AI provider route blocked: {route.reason} "
             return BrainReply(
                 text=(
-                    "No live model is connected. Start Ollama for local chat, or set HF_TOKEN / a Gemini key. "
-                    "I can still do time, math, tasks, notes, diagnostics, and remembered facts. "
-                    f"Say 'help' for local commands.{hint}"
+                    offline_intro
+                    + "Start Ollama for local chat, or set HF_TOKEN / a Gemini key. "
+                    + "I can still do time, math, tasks, notes, diagnostics, and remembered facts. "
+                    + f"Say 'help' for local commands.{hint}"
                 ),
                 provider="offline",
                 model="local-router",
@@ -307,10 +352,18 @@ class LunaBrain:
         prefer_online: bool = False,
     ) -> BrainReply:
         """Send a captured image and prompt through the active OpenAI-compatible provider."""
-        provider, model, api_key, base_url = self.resolve_provider(prefer_online=prefer_online)
-        if provider == "none" or not api_key:
+        route = self.resolve_provider_for_task(
+            prompt,
+            prefer_online=prefer_online,
+            has_vision=True,
+        )
+        provider = route.provider
+        model = route.model
+        api_key = route.api_key
+        base_url = route.base_url
+        if not route.allowed:
             return BrainReply(
-                text="A live vision-capable model is not connected. Start Ollama with a vision model, or configure Gemini or OpenAI.",
+                text=f"A live vision-capable model is not connected. {route.reason}",
                 provider="offline",
                 model="local-router",
             )

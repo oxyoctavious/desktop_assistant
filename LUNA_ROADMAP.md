@@ -97,6 +97,7 @@ Make LUNA a dependable desktop companion for everyday work and learning, with a 
 - **Phase 4 limit:** This slice does not create or edit Office files, invoke Microsoft Office COM, read legacy `.doc`/`.xls`, or access files outside `safe_files_dir`. Creation/editing requires separate PREPARE/EXECUTE permission design.
 - **AI orchestration Phase A complete:** Added a provider-neutral adapter contract and OpenAI-compatible adapter, while preserving `LunaBrain.ask()`, `LunaBrain.ask_vision()`, existing provider selection, caching, and fake-client test compatibility.
 - **AI orchestration Phase B complete:** Added a backward-compatible model registry and capability metadata layer; known aliases resolve to provider model IDs while custom model IDs remain supported.
+- **AI orchestration Phase C complete:** Added deterministic task classification and a capability-aware routing policy. `LunaBrain` exposes classified provider routes and blocks known registry models missing tool or vision capabilities; custom model IDs remain backward-compatible.
 - **Copilot skill coverage complete:** Added repository-specific skills for core assistant engineering, desktop/voice/renderer work, Windows safety/testing, task routing, provider resilience, and budget/privacy/usage UI work.
 - **Not implemented yet:** Study flows and progress storage, integration settings/toggles, service-specific connectors, source badges, polished onboarding and settings.
 - **Current branch at document creation:** `dev`.
