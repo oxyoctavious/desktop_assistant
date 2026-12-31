@@ -214,6 +214,18 @@
           </section>
         </aside>
       </div>
+      <div class="jv-scrim jv-tour-scrim" id="confirm-scrim" hidden>
+        <aside class="jv-drawer jv-tour" id="confirm-dialog" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-summary">
+          <h2 id="confirm-title">Confirm action</h2>
+          <p id="confirm-summary">A sensitive action is waiting.</p>
+          <dl class="jv-usage" id="confirm-details"></dl>
+          <p class="jv-hint">Expires in <span id="confirm-ttl">45</span>s. PIN and secrets are never shown.</p>
+          <div class="jv-tour-foot">
+            <button class="jv-reset" id="confirm-cancel" type="button">Cancel</button>
+            <button class="jv-send jv-go" id="confirm-ok" type="button">Confirm</button>
+          </div>
+        </aside>
+      </div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

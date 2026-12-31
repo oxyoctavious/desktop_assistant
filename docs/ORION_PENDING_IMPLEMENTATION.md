@@ -178,9 +178,9 @@ Acceptance criteria:
 
 ## 6. Sensitive Tool Confirmation UI
 
-**Status:** Partial
+**Status:** Partial — HUD confirmation dialog, session-tied pending actions, timeout, and audit outcomes landed for app launches, coding mode, and authenticated lock/shutdown/restart. Future connectors still need the same gate.
 
-Backend permission types and tool audit behavior exist, but there is no complete UI confirmation flow for sensitive future integrations.
+Backend permission types and tool audit behavior exist, and the HUD now has a confirmation flow for sensitive local actions.
 
 Required implementation:
 
@@ -337,7 +337,7 @@ Acceptance criteria:
 1. API-key import, secure storage, and key rotation. *(partial in `luna/api_keys.py` + SETTINGS keys section)*
 2. Provider settings sidebar. *(HUD SETTINGS drawer + `luna/provider_settings.py`)*
 3. End-to-end Windows runtime verification. *(HUD E2E in `tests/test_windows_runtime_e2e.py`)*
-4. Sensitive tool confirmation UI.
+4. Sensitive tool confirmation UI. *(HUD confirm dialog + `luna/confirmations.py`)*
 
 ### Priority 2
 

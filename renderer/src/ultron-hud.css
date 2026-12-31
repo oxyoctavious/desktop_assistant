@@ -267,6 +267,8 @@
 .jv-tour-dots .on{background:var(--acc)}
 .jv-tour-count{color:var(--muted);font-size:12px;letter-spacing:.08em}
 .jv-tour-foot{display:flex;gap:10px;margin-top:8px}
+#confirm-dialog{z-index:30}
+#confirm-dialog #confirm-details{margin:8px 0}
 .jv-tour-foot span{flex:1}
 .jv-tour .jv-reset{padding:0 18px}
 .jv-go{border-color:var(--acc)!important;color:var(--text)!important;background:color-mix(in srgb,var(--acc) 18%,transparent)!important}

@@ -37,7 +37,21 @@ DEFAULT_TOOL_PERMISSIONS: Mapping[str, ToolPermission] = {
     "add_task": ToolPermission(PermissionLevel.EXECUTE),
     "complete_task": ToolPermission(PermissionLevel.EXECUTE),
     "save_note": ToolPermission(PermissionLevel.EXECUTE),
-    "open_application": ToolPermission(PermissionLevel.EXECUTE),
+    "open_application": ToolPermission(
+        PermissionLevel.EXECUTE, requires_confirmation=True
+    ),
+    "lock_workstation": ToolPermission(
+        PermissionLevel.EXECUTE, requires_confirmation=True
+    ),
+    "shutdown_system": ToolPermission(
+        PermissionLevel.EXECUTE, requires_confirmation=True
+    ),
+    "restart_system": ToolPermission(
+        PermissionLevel.EXECUTE, requires_confirmation=True
+    ),
+    "coding_mode": ToolPermission(
+        PermissionLevel.EXECUTE, requires_confirmation=True
+    ),
 }
 
 

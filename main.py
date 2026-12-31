@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from luna.api_keys import ApiKeyVault
+from luna.computer_agent import APPLICATION_COMMANDS
+from luna.confirmations import ConfirmationGate
 from luna.provider_settings import (
     apply_provider_settings,
     reset_provider_settings,
@@ -41,6 +43,7 @@ class AssistantResponse:
     should_quit: bool = False
     tokens_used: int = 0
     cached: bool = False
+    confirmation: Optional[dict] = None
 
 
 class LunaAssistant:
@@ -90,7 +93,9 @@ class LunaAssistant:
             safe_files_dir=self.config.safe_files_dir,
             auth=self.auth,
             system=self.system,
+            confirmations=ConfirmationGate(),
         )
+        self.confirmations = self.tools.confirmations
         self.telemetry = telemetry or SystemTelemetry()
         self.timers = timers or TimerManager(db_path=self.config.db_path, now_fn=self._now)
         self.knowledge = knowledge or LocalKnowledgeBase(root_dir=self.config.safe_files_dir)
@@ -121,6 +126,71 @@ class LunaAssistant:
 
     def runtime_online_fallback(self) -> bool:
         return self.brain.runtime_online_fallback()
+
+    @staticmethod
+    def _tool_response(result) -> AssistantResponse:
+        return AssistantResponse(
+            result.text,
+            confirmation=getattr(result, "confirmation", None),
+        )
+
+    def _pending_sensitive_action(
+        self,
+        action: str,
+        summary: str,
+        arguments: dict,
+        runner,
+    ) -> AssistantResponse:
+        result = self.tools._run_permissioned(
+            action,
+            runner,
+            arguments=arguments,
+            summary=summary,
+        )
+        return self._tool_response(result)
+
+    def _run_coding_mode(self) -> str:
+        self.system.execute("open vs code")
+        self.system.execute("open github")
+        timer_msg = self.timers.handle_query("pomodoro") or ""
+        tasks = self.tools.list_tasks()
+        return f"Coding mode engaged: opened VS Code & GitHub. {timer_msg} {tasks}"
+
+    @staticmethod
+    def _classify_sensitive_system(query: str):
+        lower = query.strip().lower()
+        if re.search(r"\bshutdown\b", lower):
+            return (
+                "shutdown_system",
+                "Shut down this PC in 5 seconds.",
+                {},
+            )
+        if re.search(r"\brestart\b", lower):
+            return (
+                "restart_system",
+                "Restart this PC in 5 seconds.",
+                {},
+            )
+        if re.search(r"\block\b", lower):
+            return (
+                "lock_workstation",
+                "Lock this workstation.",
+                {},
+            )
+        if lower.startswith("open "):
+            target = lower[5:].strip()
+            if target in APPLICATION_COMMANDS:
+                return (
+                    "open_application",
+                    f"Open {target} from the allowlist.",
+                    {"application": target},
+                )
+        return None
+
+    def decide_confirmation(self, *, confirm: bool, confirmation_id: str = "") -> AssistantResponse:
+        if confirm:
+            return self._tool_response(self.tools.confirm_pending(confirmation_id))
+        return self._tool_response(self.tools.cancel_pending(confirmation_id))
 
     def compose_briefing(self) -> str:
         """Local-only digest: time, due reminders, tasks, PC telemetry. No mail or calendar."""
@@ -310,14 +380,13 @@ class LunaAssistant:
         ):
             return AssistantResponse(self.compose_briefing())
 
-        # One-command Coding Mode routine (0 tokens)
+        # One-command Coding Mode routine (0 tokens, confirmation before launches)
         if lower in ("coding mode", "start coding mode", "dev mode"):
-            self.system.execute("open vs code")
-            self.system.execute("open github")
-            timer_msg = self.timers.handle_query("pomodoro") or ""
-            tasks = self.tools.list_tasks()
-            return AssistantResponse(
-                f"Coding mode engaged: opened VS Code & GitHub. {timer_msg} {tasks}"
+            return self._pending_sensitive_action(
+                "coding_mode",
+                "Open VS Code and GitHub, then start a pomodoro.",
+                {},
+                lambda: self._run_coding_mode(),
             )
 
         # Clipboard AI Copilot
@@ -344,6 +413,25 @@ class LunaAssistant:
     def _try_local_single(self, query: str) -> Optional[AssistantResponse]:
         """Try zero-token local handlers without calling any LLM."""
         lower = query.strip().lower()
+
+        confirm_match = re.match(
+            r"^(?:confirm|approve)(?:\s+(?:action|that))?(?:\s+([a-f0-9]{8,}))?$",
+            lower,
+        )
+        if confirm_match:
+            return self.decide_confirmation(
+                confirm=True,
+                confirmation_id=confirm_match.group(1) or "",
+            )
+        cancel_match = re.match(
+            r"^(?:cancel|deny|reject)(?:\s+(?:action|that))?(?:\s+([a-f0-9]{8,}))?$",
+            lower,
+        )
+        if cancel_match:
+            return self.decide_confirmation(
+                confirm=False,
+                confirmation_id=cancel_match.group(1) or "",
+            )
 
         privacy_match = re.match(
             r"^privacy mode\s+(local-only|balanced|cloud)$",
@@ -385,6 +473,19 @@ class LunaAssistant:
         if mem_kb is not None:
             return mem_kb
 
+        sensitive = self._classify_sensitive_system(query)
+        if sensitive is not None:
+            action, summary, arguments = sensitive
+            if action in ("lock_workstation", "shutdown_system", "restart_system"):
+                if not self.auth.is_authenticated:
+                    return AssistantResponse("Access denied. Please authenticate first.")
+            return self._pending_sensitive_action(
+                action,
+                summary,
+                arguments,
+                lambda: self.system.execute(query).message,
+            )
+
         sys_result = self.system.execute(query)
         if sys_result.handled:
             return AssistantResponse(sys_result.message)
@@ -415,7 +516,7 @@ class LunaAssistant:
 
         direct_tool = self.tools.try_direct(query)
         if direct_tool.handled:
-            return AssistantResponse(direct_tool.text)
+            return self._tool_response(direct_tool)
 
         return None
 
@@ -563,6 +664,7 @@ class LunaAssistant:
             return AssistantResponse(
                 text=orchestration.text,
                 tokens_used=orchestration.tokens_used,
+                confirmation=orchestration.confirmation,
             )
 
         reply_text = orchestration.text

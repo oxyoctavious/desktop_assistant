@@ -13,6 +13,10 @@ def test_permission_policy_allows_registered_read_and_execute_tools():
     write_decision = policy.evaluate("save_note")
     assert write_decision.allowed
     assert write_decision.level == PermissionLevel.EXECUTE
+    app = policy.evaluate("open_application")
+    assert not app.allowed
+    assert app.requires_confirmation
+    assert policy.evaluate("open_application", confirmed=True).allowed
 
 
 def test_permission_policy_blocks_unknown_and_restricted_tools():

@@ -32,6 +32,8 @@ $env:LUNA_HUD_BROWSER='1'; py renderer_app.py
 
 Do not run `Gui.py` at the same time: only `renderer_app.py` owns port 8765.
 
+Sensitive actions (open an allowlisted app, coding mode, lock/shutdown/restart after PIN) wait for a HUD **Confirm** / **Cancel** dialog, or the words `confirm` / `cancel`. They expire after 45 seconds and are not run if you ignore them.
+
 Typed SEND and MIC review-then-send do not require a wake word. Optional always-on wake-word listening:
 
 ```powershell

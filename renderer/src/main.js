@@ -48,6 +48,15 @@ const settingsUsage = document.querySelector('#settings-usage');
 const settingsStatus = document.querySelector('#settings-status');
 const settingsReset = document.querySelector('#settings-reset');
 let settingsAck = '';
+const confirmScrim = document.querySelector('#confirm-scrim');
+const confirmTitle = document.querySelector('#confirm-title');
+const confirmSummary = document.querySelector('#confirm-summary');
+const confirmDetails = document.querySelector('#confirm-details');
+const confirmTtl = document.querySelector('#confirm-ttl');
+const confirmOk = document.querySelector('#confirm-ok');
+const confirmCancel = document.querySelector('#confirm-cancel');
+let pendingConfirmation = null;
+let confirmTimer = 0;
 
 window.__orbErrors = [];
 window.addEventListener('error', (event) => {
@@ -253,6 +262,52 @@ function applySettings(event) {
   }
 }
 
+function hideConfirmation() {
+  pendingConfirmation = null;
+  if (confirmTimer) {
+    window.clearInterval(confirmTimer);
+    confirmTimer = 0;
+  }
+  if (confirmScrim) confirmScrim.hidden = true;
+}
+
+function applyConfirmation(event) {
+  if (!event || event.status === 'cleared' || !event.id) {
+    hideConfirmation();
+    return;
+  }
+  const blocked = ['pin', 'password', 'secret', 'token', 'api_key', 'credential', 'key'];
+  pendingConfirmation = { id: event.id, expiresIn: Number(event.expires_in) || 45 };
+  if (confirmTitle) confirmTitle.textContent = event.label || 'Confirm action';
+  if (confirmSummary) confirmSummary.textContent = event.summary || 'A sensitive action is waiting.';
+  if (confirmDetails) {
+    confirmDetails.replaceChildren();
+    const details = event.details && typeof event.details === 'object' ? event.details : {};
+    Object.entries(details).forEach(([key, value]) => {
+      if (blocked.includes(String(key).toLowerCase())) return;
+      const dt = document.createElement('dt');
+      dt.textContent = key;
+      const dd = document.createElement('dd');
+      dd.textContent = String(value);
+      confirmDetails.append(dt, dd);
+    });
+  }
+  if (confirmTtl) confirmTtl.textContent = String(pendingConfirmation.expiresIn);
+  if (confirmScrim) {
+    confirmScrim.hidden = false;
+    confirmOk?.focus();
+  }
+  if (confirmTimer) window.clearInterval(confirmTimer);
+  confirmTimer = window.setInterval(() => {
+    if (!pendingConfirmation) return;
+    pendingConfirmation.expiresIn = Math.max(0, pendingConfirmation.expiresIn - 1);
+    if (confirmTtl) confirmTtl.textContent = String(pendingConfirmation.expiresIn);
+    if (pendingConfirmation.expiresIn <= 0) {
+      hideConfirmation();
+    }
+  }, 1000);
+}
+
 function collectSettingsPayload() {
   const providers = {};
   settingsProviders?.querySelectorAll('input[type="checkbox"]').forEach((box) => {
@@ -306,6 +361,7 @@ window.addEventListener('message', (event) => {
   if (data.type === 'system') applySystem(data);
   if (data.type === 'keys') applyKeys(data);
   if (data.type === 'settings') applySettings(data);
+  if (data.type === 'confirmation') applyConfirmation(data);
   if (data.type === 'speech-level') {
     speechLevel = Math.min(1, Math.max(0, Number(data.level) || 0));
     speechLevelLiveUntil = performance.now() + 220;
@@ -347,6 +403,7 @@ function connectAssistantBridge() {
       if (event.type === 'system') applySystem(event);
       if (event.type === 'keys') applyKeys(event);
       if (event.type === 'settings') applySettings(event);
+      if (event.type === 'confirmation') applyConfirmation(event);
       if (event.type === 'speech-level') {
         speechLevel = Math.min(1, Math.max(0, Number(event.level) || 0));
         speechLevelLiveUntil = performance.now() + 220;
@@ -421,6 +478,14 @@ settingsReset?.addEventListener('click', () => {
   setSettingsNote('Restoring defaults…');
   sendBridge({ type: 'settings-reset' });
 });
+confirmOk?.addEventListener('click', () => {
+  if (!pendingConfirmation) return;
+  sendBridge({ type: 'confirmation-confirm', id: pendingConfirmation.id });
+});
+confirmCancel?.addEventListener('click', () => {
+  if (!pendingConfirmation) return;
+  sendBridge({ type: 'confirmation-cancel', id: pendingConfirmation.id });
+});
 keysClose?.addEventListener('click', () => {
   keysScrim.hidden = true;
 });
@@ -450,6 +515,17 @@ keysFile?.addEventListener('change', async () => {
   sendBridge({ type: 'keys-import', text: await file.text() });
 });
 window.addEventListener('keydown', (event) => {
+  if (confirmScrim && !confirmScrim.hidden) {
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      confirmCancel?.click();
+    }
+    if (event.code === 'Enter' && event.target !== confirmCancel) {
+      event.preventDefault();
+      confirmOk?.click();
+    }
+    return;
+  }
   if (event.code === 'Escape' && keysScrim && !keysScrim.hidden) {
     keysScrim.hidden = true;
     return;

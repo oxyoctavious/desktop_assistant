@@ -146,9 +146,15 @@ class HudRuntime:
 
         def respond() -> None:
             reply = self.assistant.handle_input(query)
+            if reply.confirmation:
+                self.publish("confirmation", **reply.confirmation)
             if reply.text:
                 print(f"OUTPUT: {reply.text}", flush=True)
             self.publish("response", text=reply.text)
+            if reply.confirmation:
+                self.publish("state", state="alert", text=reply.text)
+                self.publish("state", state="idle")
+                return
             if reply.text:
                 self.publish("state", state="speaking")
                 finished = threading.Event()
@@ -174,6 +180,15 @@ class HudRuntime:
             self.publish_system()
             self.publish_keys()
             self.publish_settings()
+            pending = self.assistant.confirmations.current_public()
+            if pending:
+                self.publish("confirmation", **pending)
+            return
+        if kind == "confirmation-confirm":
+            self._decide_confirmation(confirm=True, event=event)
+            return
+        if kind == "confirmation-cancel":
+            self._decide_confirmation(confirm=False, event=event)
             return
         if kind == "settings-get":
             self.publish_settings()
@@ -242,6 +257,24 @@ class HudRuntime:
         if kind == "listen":
             self.publish("state", state="listening", text="Listening for your command…")
             threading.Thread(target=self._listen_once, daemon=True, name="orion-hud-listen").start()
+
+    def _decide_confirmation(self, *, confirm: bool, event: dict[str, Any]) -> None:
+        confirmation_id = str(event.get("id") or "")
+        reply = self.assistant.decide_confirmation(
+            confirm=confirm,
+            confirmation_id=confirmation_id,
+        )
+        self.publish("confirmation", status="cleared")
+        if reply.text:
+            print(f"OUTPUT: {reply.text}", flush=True)
+            self.publish("response", text=reply.text)
+            self.publish("state", state="speaking")
+            self.voice.speak(
+                reply.text,
+                on_done=lambda: self.publish("state", state="idle"),
+            )
+        else:
+            self.publish("state", state="idle")
 
     def _listen_once(self) -> None:
         if not self.listen_lock.acquire(blocking=False):

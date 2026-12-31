@@ -160,9 +160,13 @@ def test_briefing_coding_mode_and_clipboard_copilot(tmp_path):
     r_brief = assistant.handle_input("briefing")
     assert "Briefing for Thursday, Dec 17 at 09:00" in r_brief.text and r_brief.tokens_used == 0
 
-    # Coding mode (0 tokens)
+    # Coding mode waits for confirmation before launching apps
     r_code = assistant.handle_input("coding mode")
-    assert "Coding mode engaged" in r_code.text and r_code.tokens_used == 0
+    assert r_code.confirmation and r_code.tokens_used == 0
+    assert launched == []
+    assert urls == []
+    r_ok = assistant.handle_input("confirm")
+    assert "Coding mode engaged" in r_ok.text and r_ok.tokens_used == 0
     assert ["code"] in launched
     assert "https://github.com" in urls
     tm.cancel_all()
