@@ -11,6 +11,8 @@ import time
 import urllib.request
 import webbrowser
 
+from luna.api_keys import ApiKeyVault
+from luna.config import LunaConfig
 from luna.desktop_window import hud_wants_browser, open_desktop_hud
 from luna.renderer_bridge import RendererBridge
 from luna.voice import VoiceIO, should_process_voice
@@ -62,7 +64,14 @@ def main() -> None:
             "Stop the other ORION process (Gui.py or a leftover renderer_app.py) and retry."
         )
 
-    assistant = LunaAssistant(require_wake_word=True)
+    boot_config = LunaConfig.from_env()
+    key_vault = ApiKeyVault.system(boot_config.db_path.parent / "api_key_index.json")
+    key_vault.hydrate_from_environment(boot_config)
+    assistant = LunaAssistant(
+        config=boot_config,
+        key_vault=key_vault,
+        require_wake_word=True,
+    )
     bridge = None
     listen_lock = threading.Lock()
 
@@ -112,6 +121,14 @@ def main() -> None:
             budget_allowed=budget.allowed,
         )
 
+    def publish_keys(imported: int | None = None) -> None:
+        if bridge is None:
+            return
+        payload = {"keys": key_vault.public_records()}
+        if imported is not None:
+            payload["imported"] = imported
+        bridge.publish("keys", **payload)
+
     def process_query(query: str) -> None:
         query = query.strip()
         if not query:
@@ -135,6 +152,33 @@ def main() -> None:
         kind = event.get("type")
         if kind == "hello":
             publish_system()
+            publish_keys()
+            return
+        if kind == "keys-list":
+            publish_keys()
+            return
+        if kind == "keys-add":
+            try:
+                key_vault.add(
+                    str(event.get("provider") or ""),
+                    str(event.get("secret") or ""),
+                    str(event.get("label") or ""),
+                )
+            except Exception as exc:
+                bridge.publish("error", text=str(exc))
+            publish_keys()
+            return
+        if kind == "keys-delete":
+            key_vault.delete(str(event.get("id") or ""))
+            publish_keys()
+            return
+        if kind == "keys-toggle":
+            key_vault.set_enabled(str(event.get("id") or ""), bool(event.get("enabled", True)))
+            publish_keys()
+            return
+        if kind == "keys-import":
+            added = key_vault.import_text(str(event.get("text") or ""))
+            publish_keys(imported=added)
             return
         if kind == "query":
             query = str(event.get("text", "")).strip()

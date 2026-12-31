@@ -9,6 +9,7 @@ from typing import Callable, Optional
 
 from luna.ai.privacy import PrivacyPolicy
 
+from luna.api_keys import ApiKeyVault
 from luna.auth import AuthManager
 from luna.brain import ONLINE_SYSTEM_PROMPT, LunaBrain
 from luna.briefing import MorningDigest, greeting_for_hour, parse_briefing_at
@@ -57,6 +58,7 @@ class LunaAssistant:
         timers: Optional[TimerManager] = None,
         knowledge: Optional[LocalKnowledgeBase] = None,
         vision: Optional[VisionCapture] = None,
+        key_vault: Optional[ApiKeyVault] = None,
     ) -> None:
         self.config = config or LunaConfig.from_env()
         self.auth = auth or AuthManager(
@@ -74,7 +76,12 @@ class LunaAssistant:
             max_history_turns=self.config.history_turns,
         )
         self.router = router or LocalRouter(now_fn=self._now)
-        self.brain = brain or LunaBrain(config=self.config, memory=self.memory)
+        self.key_vault = key_vault
+        self.brain = brain or LunaBrain(
+            config=self.config,
+            memory=self.memory,
+            key_vault=key_vault,
+        )
         self.tools = tools or ToolRegistry(
             db_path=self.config.db_path,
             safe_files_dir=self.config.safe_files_dir,

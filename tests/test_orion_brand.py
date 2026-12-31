@@ -31,6 +31,8 @@ def test_hud_html_uses_orion_header_and_prompt():
     assert "PILOT" not in html
     assert 'id="listen"' in html
     assert "SEND" in html
+    assert 'id="keys-open"' in html
+    assert 'id="keys-drawer"' in html
 
 
 def test_identity_and_wake_word_accept_orion(tmp_path):

@@ -23,6 +23,17 @@ const earsEl = document.querySelector('#sys-ears');
 const voiceEl = document.querySelector('#sys-voice');
 const clockEl = document.querySelector('#hud-clock');
 const dateEl = document.querySelector('#hud-date');
+const keysScrim = document.querySelector('#keys-scrim');
+const keysList = document.querySelector('#keys-list');
+const keysOpen = document.querySelector('#keys-open');
+const keysClose = document.querySelector('#keys-close');
+const keysAddForm = document.querySelector('#keys-add-form');
+const keysProvider = document.querySelector('#keys-provider');
+const keysLabel = document.querySelector('#keys-label');
+const keysSecret = document.querySelector('#keys-secret');
+const keysImportText = document.querySelector('#keys-import-text');
+const keysImport = document.querySelector('#keys-import');
+const keysFile = document.querySelector('#keys-file');
 
 window.__orbErrors = [];
 window.addEventListener('error', (event) => {
@@ -109,6 +120,58 @@ function applySystem(event) {
   if (event.voice && voiceEl) voiceEl.textContent = event.voice;
 }
 
+function sendBridge(payload) {
+  if (rendererSocket?.readyState !== WebSocket.OPEN) {
+    setError('ORION is reconnecting. Try again in a moment.');
+    return false;
+  }
+  rendererSocket.send(JSON.stringify({ source: 'renderer', ...payload }));
+  return true;
+}
+
+function renderKeys(keys) {
+  if (!keysList) return;
+  keysList.replaceChildren();
+  if (!keys || !keys.length) {
+    const empty = document.createElement('li');
+    empty.className = 'jv-hint';
+    empty.textContent = 'No stored keys. Add one or import a .env file.';
+    keysList.append(empty);
+    return;
+  }
+  for (const key of keys) {
+    const item = document.createElement('li');
+    const title = document.createElement('b');
+    title.textContent = `${key.provider} · ${key.label}`;
+    const ops = document.createElement('div');
+    ops.className = 'jv-key-ops';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.textContent = key.enabled ? 'On' : 'Off';
+    toggle.addEventListener('click', () => {
+      sendBridge({ type: 'keys-toggle', id: key.id, enabled: !key.enabled });
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', () => {
+      sendBridge({ type: 'keys-delete', id: key.id });
+    });
+    ops.append(toggle, remove);
+    const mask = document.createElement('code');
+    mask.textContent = String(key.mask || '••••');
+    item.append(title, ops, mask);
+    keysList.append(item);
+  }
+}
+
+function applyKeys(event) {
+  renderKeys(event.keys || []);
+  if (typeof event.imported === 'number') {
+    setError(event.imported ? `Imported ${event.imported} key(s).` : 'No new keys in that import.');
+  }
+}
+
 function setState(next) {
   if (!['idle', 'listening', 'thinking', 'speaking', 'alert'].includes(next)) return;
   const prev = mode;
@@ -140,6 +203,7 @@ window.addEventListener('message', (event) => {
     }
   }
   if (data.type === 'system') applySystem(data);
+  if (data.type === 'keys') applyKeys(data);
   if (data.type === 'speech-level') {
     speechLevel = Math.min(1, Math.max(0, Number(data.level) || 0));
     speechLevelLiveUntil = performance.now() + 220;
@@ -179,6 +243,7 @@ function connectAssistantBridge() {
         }
       }
       if (event.type === 'system') applySystem(event);
+      if (event.type === 'keys') applyKeys(event);
       if (event.type === 'speech-level') {
         speechLevel = Math.min(1, Math.max(0, Number(event.level) || 0));
         speechLevelLiveUntil = performance.now() + 220;
@@ -237,7 +302,43 @@ commandForm.addEventListener('submit', (event) => {
 });
 listenButton.addEventListener('click', startListen);
 coreHit.addEventListener('click', startListen);
+keysOpen?.addEventListener('click', () => {
+  keysScrim.hidden = false;
+  sendBridge({ type: 'keys-list' });
+});
+keysClose?.addEventListener('click', () => {
+  keysScrim.hidden = true;
+});
+keysScrim?.addEventListener('click', (event) => {
+  if (event.target === keysScrim) keysScrim.hidden = true;
+});
+keysAddForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const secret = keysSecret.value;
+  keysSecret.value = '';
+  sendBridge({
+    type: 'keys-add',
+    provider: keysProvider.value,
+    label: keysLabel.value,
+    secret,
+  });
+});
+keysImport?.addEventListener('click', () => {
+  const text = keysImportText.value;
+  keysImportText.value = '';
+  sendBridge({ type: 'keys-import', text });
+});
+keysFile?.addEventListener('change', async () => {
+  const file = keysFile.files && keysFile.files[0];
+  keysFile.value = '';
+  if (!file) return;
+  sendBridge({ type: 'keys-import', text: await file.text() });
+});
 window.addEventListener('keydown', (event) => {
+  if (event.code === 'Escape' && keysScrim && !keysScrim.hidden) {
+    keysScrim.hidden = true;
+    return;
+  }
   if (event.code !== 'Space' || event.repeat) return;
   if (event.ctrlKey) {
     event.preventDefault();
@@ -246,6 +347,7 @@ window.addEventListener('keydown', (event) => {
   }
   const tag = (event.target && event.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || event.target === commandInput) return;
+  if (keysScrim && !keysScrim.hidden) return;
   event.preventDefault();
   startListen();
 });
