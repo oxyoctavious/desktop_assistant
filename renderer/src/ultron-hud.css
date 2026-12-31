@@ -341,7 +341,16 @@
 .jv-provider-list label{margin:0;flex-direction:row;align-items:center;gap:8px;color:var(--text)}
 .jv-status-chip{font:700 9px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;padding:4px 6px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
 .jv-status-chip.online,.jv-status-chip.ready{color:#4ade80;border-color:color-mix(in srgb,#4ade80 45%,transparent)}
-.jv-status-chip.offline,.jv-status-chip.missing-key{color:#ff5d73;border-color:color-mix(in srgb,#ff5d73 45%,transparent)}
+.jv-status-chip.offline,.jv-status-chip.missing-key,.jv-status-chip.missing-credential{color:#ff5d73;border-color:color-mix(in srgb,#ff5d73 45%,transparent)}
+.jv-status-chip.awaiting-approval{color:#ffd27a;border-color:color-mix(in srgb,#ffd27a 45%,transparent)}
+.jv-integration-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.jv-integration-list li{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.jv-integration-head{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
+.jv-integration-list p{margin:0;color:var(--muted);font-size:12px;line-height:1.45}
+.jv-integration-ops{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.jv-integration-ops input[type="text"],.jv-integration-ops input[type="password"]{flex:1;min-width:120px;height:28px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:#0a1a22;color:var(--text);font:12px "Cascadia Mono",Consolas,monospace}
+.jv-integration-ops button{height:28px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);cursor:pointer;font:11px "Cascadia Mono",Consolas,monospace}
+.jv-integration-ops code{font:12px "Cascadia Mono",Consolas,monospace;color:var(--text)}
 .jv-usage{display:grid;grid-template-columns:90px 1fr;gap:6px 12px;margin:0}
 .jv-usage dt{margin:0;color:var(--acc);font:600 11px/1.4 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase}
 .jv-usage dd{margin:0;color:var(--text);font:12px/1.4 "Cascadia Mono",Consolas,monospace}
