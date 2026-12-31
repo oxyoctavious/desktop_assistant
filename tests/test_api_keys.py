@@ -1,11 +1,14 @@
 """API-key import, masking, vault storage, and rotation."""
 
 from pathlib import Path
+import sys
+import types
 
 from luna.ai.resilience import ProviderRetryPolicy
 from luna.api_keys import (
     ApiKeyVault,
     MemorySecretBackend,
+    WinCredSecretBackend,
     mask_secret,
     parse_key_import,
 )
@@ -57,6 +60,19 @@ def test_vault_stores_secret_outside_index(tmp_path):
     vault.set_enabled(record.id, True)
     vault.delete(record.id)
     assert vault.enabled_secrets("openai") == []
+
+
+def test_windows_vault_writes_unicode_blob(monkeypatch):
+    written = {}
+    fake_win32cred = types.ModuleType("win32cred")
+    fake_win32cred.CRED_TYPE_GENERIC = 1
+    fake_win32cred.CRED_PERSIST_LOCAL_MACHINE = 2
+    fake_win32cred.CredWrite = lambda payload, flags: written.update(payload)
+    monkeypatch.setitem(sys.modules, "win32cred", fake_win32cred)
+
+    WinCredSecretBackend().put("openai-1", "sk-secret")
+
+    assert written["CredentialBlob"] == "sk-secret"
 
 
 def test_import_dedupes_and_env_compat(tmp_path):
