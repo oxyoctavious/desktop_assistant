@@ -532,6 +532,7 @@ function connectAssistantBridge() {
   rendererSocket = new WebSocket('ws://127.0.0.1:8765');
   rendererSocket.addEventListener('open', () => {
     setLink(true);
+    hideConfirmation();
     if (errorEl.textContent.startsWith('ORION backend is offline')) setError('');
     rendererSocket.send(JSON.stringify({ source: 'renderer', type: 'hello' }));
   });
