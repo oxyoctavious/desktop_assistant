@@ -386,6 +386,16 @@ class MemoryStore:
             ).fetchone()
         return row[0] if row else default
 
+    def delete_app_setting(self, key: str) -> None:
+        clean_key = key.strip().lower()
+        if not clean_key:
+            return
+        with self._connect() as conn:
+            conn.execute(
+                "DELETE FROM app_settings WHERE setting_key = ?",
+                (clean_key,),
+            )
+
     @staticmethod
     def _extract_keywords(text: str) -> set[str]:
         stop = {

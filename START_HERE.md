@@ -32,9 +32,9 @@ $env:LUNA_HUD_BROWSER='1'; py renderer_app.py
 
 Do not run `Gui.py` at the same time: only `renderer_app.py` owns port 8765.
 
-## API keys
+## Settings and API keys
 
-Open **KEYS** in the HUD to add, disable, delete, or import provider keys (`.env`, `PROVIDER_API_KEYS=k1,k2`, or JSON). Secrets go to Windows Credential Manager; the HUD only shows a mask. Existing `OPENAI_API_KEY` / `HF_TOKEN` / `.env` values still work and are imported once if the vault is empty. Quota or auth failures rotate to the next enabled key for that provider.
+Open **SETTINGS** in the HUD to enable or disable providers, set the active provider/model, privacy mode, session/daily token budgets, retry/fallback, and to add, disable, delete, or import provider keys (`.env`, `PROVIDER_API_KEYS=k1,k2`, or JSON). Save applies those values at runtime; Reset restores `.env` / environment defaults without deleting stored keys. Secrets go to Windows Credential Manager; the HUD only shows a mask. Existing `OPENAI_API_KEY` / `HF_TOKEN` / `.env` values still work and are imported once if the vault is empty. Quota or auth failures rotate to the next enabled key for that provider.
 
 ## Microphone (MIC)
 

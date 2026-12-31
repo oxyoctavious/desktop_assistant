@@ -20,7 +20,7 @@
           <div class="jv-sub" id="hud-sub">Neural interface</div>
         </div>
         <div class="jv-top-right">
-          <button class="jv-icon" id="keys-open" type="button" aria-label="API keys" title="API keys">KEYS</button>
+          <button class="jv-icon" id="keys-open" type="button" aria-label="Settings" title="Settings">SETTINGS</button>
           <span class="jv-mode" id="hud-link">OFFLINE</span>
           <div class="jv-clock" aria-label="Current time">
             <span id="hud-clock">--:--</span>
@@ -101,38 +101,117 @@
       <div class="jv-scrim" id="keys-scrim" hidden>
         <aside class="jv-drawer" id="keys-drawer" role="dialog" aria-labelledby="keys-title">
           <div class="jv-drawer-head">
-            <h2 id="keys-title">API keys</h2>
+            <h2 id="keys-title">Settings</h2>
             <button class="jv-icon" id="keys-close" type="button" aria-label="Close">✕</button>
           </div>
-          <p class="jv-hint">Stored in Windows Credential Manager. Only a mask is shown here.</p>
-          <ul class="jv-key-list" id="keys-list"></ul>
-          <form id="keys-add-form">
-            <label>Provider
-              <select id="keys-provider">
-                <option value="openai">OpenAI</option>
-                <option value="gemini">Gemini</option>
-                <option value="huggingface">Hugging Face</option>
-                <option value="nvidia">NVIDIA</option>
-                <option value="groq">Groq</option>
-              </select>
-            </label>
-            <label>Label
-              <input id="keys-label" type="text" autocomplete="off" placeholder="optional" />
-            </label>
-            <label>Secret
-              <input id="keys-secret" type="password" autocomplete="off" />
-            </label>
-            <button class="jv-send" type="submit">Add key</button>
+          <p class="jv-hint" id="settings-status">Provider, privacy, budgets, and masked API keys. Secrets stay out of this panel.</p>
+
+          <form id="settings-form">
+            <section class="jv-set-block">
+              <h3>Active route</h3>
+              <p class="jv-resolved" id="settings-resolved">Resolved: —</p>
+              <label>Preferred provider
+                <select id="settings-provider">
+                  <option value="auto">Auto</option>
+                  <option value="ollama">Ollama</option>
+                  <option value="huggingface">Hugging Face</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="nvidia">NVIDIA</option>
+                  <option value="groq">Groq</option>
+                </select>
+              </label>
+              <label>Model override
+                <input id="settings-model" type="text" autocomplete="off" placeholder="provider default" />
+              </label>
+            </section>
+
+            <section class="jv-set-block">
+              <h3>Providers</h3>
+              <ul class="jv-provider-list" id="settings-providers"></ul>
+            </section>
+
+            <fieldset class="jv-set-block">
+              <legend>Privacy</legend>
+              <label class="jv-check"><input type="radio" name="privacy_mode" value="local-only" /> Local only</label>
+              <label class="jv-check"><input type="radio" name="privacy_mode" value="balanced" /> Balanced</label>
+              <label class="jv-check"><input type="radio" name="privacy_mode" value="cloud" /> Cloud</label>
+            </fieldset>
+
+            <section class="jv-set-block">
+              <h3>Budgets</h3>
+              <label>Session token budget
+                <input id="settings-session-budget" type="number" min="0" step="1" />
+              </label>
+              <label>Daily token budget
+                <input id="settings-daily-budget" type="number" min="0" step="1" />
+              </label>
+              <p class="jv-hint">0 means unlimited.</p>
+            </section>
+
+            <section class="jv-set-block">
+              <h3>Retry and fallback</h3>
+              <label>Retry attempts
+                <input id="settings-attempts" type="number" min="1" max="5" step="1" />
+              </label>
+              <label>Retry backoff (seconds)
+                <input id="settings-backoff" type="number" min="0" max="10" step="0.05" />
+              </label>
+              <label class="jv-check">
+                <input id="settings-online-fallback" type="checkbox" />
+                Online fallback
+              </label>
+            </section>
+
+            <section class="jv-set-block">
+              <h3>Usage</h3>
+              <dl class="jv-usage" id="settings-usage">
+                <dt>Tokens</dt><dd>—</dd>
+                <dt>Calls</dt><dd>—</dd>
+                <dt>Cache</dt><dd>—</dd>
+                <dt>Session</dt><dd>—</dd>
+                <dt>Daily</dt><dd>—</dd>
+              </dl>
+            </section>
+
+            <div class="jv-key-actions">
+              <button class="jv-send" type="submit">Save</button>
+              <button class="jv-reset" id="settings-reset" type="button">Reset</button>
+            </div>
           </form>
-          <label>Import .env / JSON
-            <textarea id="keys-import-text" rows="5" placeholder="OPENAI_API_KEY_1=...&#10;GROQ_API_KEYS=k1,k2"></textarea>
-          </label>
-          <div class="jv-key-actions">
-            <button class="jv-reset" id="keys-import" type="button">Import pasted text</button>
-            <label class="jv-reset" for="keys-file">Import file
-              <input id="keys-file" type="file" accept=".env,.txt,.json,text/plain,application/json" hidden />
+
+          <section class="jv-set-block">
+            <h3>API keys</h3>
+            <p class="jv-hint">Stored in Windows Credential Manager. Only a mask is shown here.</p>
+            <ul class="jv-key-list" id="keys-list"></ul>
+            <form id="keys-add-form">
+              <label>Provider
+                <select id="keys-provider">
+                  <option value="openai">OpenAI</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="huggingface">Hugging Face</option>
+                  <option value="nvidia">NVIDIA</option>
+                  <option value="groq">Groq</option>
+                </select>
+              </label>
+              <label>Label
+                <input id="keys-label" type="text" autocomplete="off" placeholder="optional" />
+              </label>
+              <label>Secret
+                <input id="keys-secret" type="password" autocomplete="off" />
+              </label>
+              <button class="jv-send" type="submit">Add key</button>
+            </form>
+            <label>Import .env / JSON
+              <textarea id="keys-import-text" rows="5" placeholder="OPENAI_API_KEY_1=...&#10;GROQ_API_KEYS=k1,k2"></textarea>
             </label>
-          </div>
+            <div class="jv-key-actions">
+              <button class="jv-reset" id="keys-import" type="button">Import pasted text</button>
+              <label class="jv-reset" for="keys-file">Import file
+                <input id="keys-file" type="file" accept=".env,.txt,.json,text/plain,application/json" hidden />
+              </label>
+            </div>
+          </section>
         </aside>
       </div>
     </div>

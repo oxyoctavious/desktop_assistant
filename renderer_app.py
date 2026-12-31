@@ -13,6 +13,7 @@ import webbrowser
 
 from luna.api_keys import ApiKeyVault
 from luna.config import LunaConfig
+from luna.provider_settings import ProviderSettingsError
 from luna.desktop_window import hud_wants_browser, open_desktop_hud
 from luna.renderer_bridge import RendererBridge
 from luna.voice import VoiceIO, should_process_voice
@@ -97,8 +98,8 @@ def main() -> None:
         provider, model, _key, _url = assistant.brain.resolve_provider()
         usage = assistant.memory.get_usage_summary()
         budget = assistant.memory.get_budget_status(
-            session_limit=assistant.config.session_token_budget,
-            daily_limit=assistant.config.daily_token_budget,
+            session_limit=assistant.brain.runtime_session_budget(),
+            daily_limit=assistant.brain.runtime_daily_budget(),
         )
         if provider in ("none", "offline"):
             brain = "Local · offline"
@@ -129,6 +130,14 @@ def main() -> None:
             payload["imported"] = imported
         bridge.publish("keys", **payload)
 
+    def publish_settings(error: str | None = None) -> None:
+        if bridge is None:
+            return
+        payload = assistant.provider_settings_snapshot()
+        if error:
+            payload["error"] = error
+        bridge.publish("settings", **payload)
+
     def process_query(query: str) -> None:
         query = query.strip()
         if not query:
@@ -153,6 +162,31 @@ def main() -> None:
         if kind == "hello":
             publish_system()
             publish_keys()
+            publish_settings()
+            return
+        if kind == "settings-get":
+            publish_settings()
+            return
+        if kind == "settings-save":
+            try:
+                payload = {
+                    key: value
+                    for key, value in event.items()
+                    if key not in ("type", "source")
+                }
+                assistant.apply_provider_settings(payload)
+                publish_settings()
+                publish_system()
+            except ProviderSettingsError as extra:
+                publish_settings(error=str(extra))
+            return
+        if kind == "settings-reset":
+            try:
+                assistant.reset_provider_settings()
+                publish_settings()
+                publish_system()
+            except ProviderSettingsError as extra:
+                publish_settings(error=str(extra))
             return
         if kind == "keys-list":
             publish_keys()
