@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 
 from luna.auth import AuthManager
+from luna.confirmations import ACTION_LABELS, ConfirmationError, ConfirmationGate
 from luna.office import OfficeDocumentReader
 from luna.permissions import PermissionPolicy
 from luna.system_ops import SystemController
@@ -21,6 +22,8 @@ class ToolResult:
     handled: bool
     text: str
     needs_synthesis: bool = False
+    needs_confirmation: bool = False
+    confirmation: Optional[dict] = None
 
 
 def default_web_fetch(query: str, timeout: float = 4.0) -> str:
@@ -55,6 +58,7 @@ class ToolRegistry:
         system: SystemController,
         web_fetcher: Callable[[str], str] = default_web_fetch,
         clipboard_reader: Optional[Callable[[], str]] = None,
+        confirmations: Optional[ConfirmationGate] = None,
     ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -66,6 +70,7 @@ class ToolRegistry:
         self._clipboard_reader = clipboard_reader or self._default_clipboard_reader
         self.office_reader = OfficeDocumentReader(self.safe_files_dir)
         self.permission_policy = PermissionPolicy()
+        self.confirmations = confirmations or ConfirmationGate()
         self._init_db()
 
     @staticmethod
@@ -121,18 +126,76 @@ class ToolRegistry:
         *,
         needs_synthesis: bool = False,
         confirmed: bool = False,
+        arguments: Optional[Dict[str, Any]] = None,
+        summary: Optional[str] = None,
     ) -> ToolResult:
         decision = self.permission_policy.evaluate(action, confirmed=confirmed)
+        if not decision.allowed and decision.requires_confirmation:
+            public, replaced = self.confirmations.create(
+                action=action,
+                runner=operation,
+                arguments=arguments,
+                summary=summary,
+            )
+            if replaced is not None:
+                self._record_tool_audit(replaced.action, "execute", "cancelled")
+            self._record_tool_audit(action, decision.level.value, "pending")
+            label = ACTION_LABELS.get(action, action.replace("_", " "))
+            return ToolResult(
+                True,
+                f"{label} needs confirmation. Confirm or cancel in the HUD, or say confirm / cancel.",
+                needs_confirmation=True,
+                confirmation=public,
+            )
         if not decision.allowed:
             self._record_tool_audit(action, decision.level.value, "denied")
             return ToolResult(True, f"Permission denied: {decision.reason}")
         try:
             text = operation()
-        except Exception as exc:
+        except Exception as extra:
             self._record_tool_audit(action, decision.level.value, "failed")
-            return ToolResult(True, f"Tool '{action}' failed: {exc}")
+            return ToolResult(True, f"Tool '{action}' failed: {extra}")
         self._record_tool_audit(action, decision.level.value, "completed")
         return ToolResult(True, text, needs_synthesis=needs_synthesis)
+
+    def confirm_pending(
+        self,
+        confirmation_id: str = "",
+        session_id: Optional[str] = None,
+    ) -> ToolResult:
+        expired = self.confirmations.expire_stale()
+        if expired is not None:
+            self._record_tool_audit(expired.action, "execute", "expired")
+            return ToolResult(True, "Confirmation expired. The action was not run.")
+        try:
+            pending = self.confirmations.confirm(confirmation_id, session_id)
+        except ConfirmationError as extra:
+            return ToolResult(True, str(extra))
+        self._record_tool_audit(pending.action, "execute", "confirmed")
+        try:
+            text = pending.runner()
+        except Exception as extra:
+            self._record_tool_audit(pending.action, "execute", "failed")
+            return ToolResult(True, f"Tool '{pending.action}' failed: {extra}")
+        self._record_tool_audit(pending.action, "execute", "completed")
+        return ToolResult(True, text)
+
+    def cancel_pending(
+        self,
+        confirmation_id: str = "",
+        session_id: Optional[str] = None,
+    ) -> ToolResult:
+        expired = self.confirmations.expire_stale()
+        if expired is not None:
+            self._record_tool_audit(expired.action, "execute", "expired")
+            return ToolResult(True, "Confirmation expired. The action was not run.")
+        try:
+            pending = self.confirmations.cancel(confirmation_id, session_id)
+        except ConfirmationError as extra:
+            return ToolResult(True, str(extra))
+        self._record_tool_audit(pending.action, "execute", "denied")
+        label = ACTION_LABELS.get(pending.action, pending.action.replace("_", " "))
+        return ToolResult(True, f"Cancelled: {label} was not run.")
 
     # --- Task & Note Operations ---
 
@@ -492,6 +555,16 @@ class ToolRegistry:
         }
         action = actions.get(name)
         if action is None:
-            return self._run_permissioned(name, lambda: "")
+            return self._run_permissioned(name, lambda: "", arguments=arguments)
         operation, needs_synthesis = action
-        return self._run_permissioned(name, operation, needs_synthesis=needs_synthesis)
+        summary = None
+        if name == "open_application":
+            app = str(arguments.get("application") or "").strip() or "application"
+            summary = f"Open {app} from the allowlist."
+        return self._run_permissioned(
+            name,
+            operation,
+            needs_synthesis=needs_synthesis,
+            arguments=arguments,
+            summary=summary,
+        )

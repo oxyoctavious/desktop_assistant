@@ -49,5 +49,8 @@ def test_computer_tool_is_structured_and_permissioned(tmp_path):
     result = tools.execute_tool_call("open_application", {"application": "calculator"})
 
     assert any(item["function"]["name"] == "open_application" for item in schemas)
-    assert "Launch request sent for calculator" in result.text
+    assert result.needs_confirmation
+    assert launched == []
+    confirmed = tools.confirm_pending(result.confirmation["id"])
+    assert "Launch request sent for calculator" in confirmed.text
     assert launched == [["calc.exe"]]
