@@ -586,6 +586,7 @@ function connectAssistantBridge() {
   });
   rendererSocket.addEventListener('error', () => rendererSocket.close());
 }
+hideConfirmation();
 connectAssistantBridge();
 
 function startListen() {
