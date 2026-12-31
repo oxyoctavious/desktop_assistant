@@ -72,6 +72,7 @@
                 <dt>BRAIN</dt><dd id="sys-brain">Local</dd>
                 <dt>EARS</dt><dd id="sys-ears">MIC · review then send</dd>
                 <dt>VOICE</dt><dd id="sys-voice">Neural TTS</dd>
+                <dt>COST</dt><dd id="sys-cost">USD 0.00 est.</dd>
               </dl>
             </div>
           </aside>
@@ -146,7 +147,13 @@
               <label>Daily token budget
                 <input id="settings-daily-budget" type="number" min="0" step="1" />
               </label>
-              <p class="jv-hint">0 means unlimited.</p>
+              <label>Session cost budget (USD)
+                <input id="settings-session-cost" type="number" min="0" max="10000" step="0.01" />
+              </label>
+              <label>Daily cost budget (USD)
+                <input id="settings-daily-cost" type="number" min="0" max="10000" step="0.01" />
+              </label>
+              <p class="jv-hint">0 means unlimited. Cost budgets use list-price estimates, not bills.</p>
             </section>
 
             <section class="jv-set-block">
@@ -165,12 +172,16 @@
 
             <section class="jv-set-block">
               <h3>Usage</h3>
+              <p class="jv-hint" id="settings-cost-note">Estimated from list prices. Not a billing confirmation.</p>
               <dl class="jv-usage" id="settings-usage">
                 <dt>Tokens</dt><dd>—</dd>
                 <dt>Calls</dt><dd>—</dd>
                 <dt>Cache</dt><dd>—</dd>
                 <dt>Session</dt><dd>—</dd>
                 <dt>Daily</dt><dd>—</dd>
+                <dt>Session cost</dt><dd>—</dd>
+                <dt>Daily cost</dt><dd>—</dd>
+                <dt>Total cost</dt><dd>—</dd>
               </dl>
             </section>
 

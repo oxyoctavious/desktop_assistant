@@ -260,6 +260,35 @@ class MemoryStore:
             llm_calls=int(llm_calls),
         )
 
+    def day_started_at(self, now_fn=time.time) -> float:
+        now = float(now_fn())
+        midnight = time.strftime("%Y-%m-%d", time.localtime(now))
+        import datetime
+
+        return datetime.datetime.strptime(midnight, "%Y-%m-%d").timestamp()
+
+    def usage_rows(self, *, since: Optional[float] = None) -> list[dict]:
+        sql = (
+            "SELECT provider, model, prompt_tokens, completion_tokens, cached_hit "
+            "FROM usage_stats"
+        )
+        args: list = []
+        if since is not None:
+            sql += " WHERE created_at >= ?"
+            args.append(float(since))
+        with self._connect() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        return [
+            {
+                "provider": row[0],
+                "model": row[1],
+                "prompt_tokens": int(row[2]),
+                "completion_tokens": int(row[3]),
+                "cached_hit": bool(row[4]),
+            }
+            for row in rows
+        ]
+
     def get_session_usage(self) -> tuple[int, int]:
         with self._connect() as conn:
             row = conn.execute(

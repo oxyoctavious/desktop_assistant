@@ -223,9 +223,7 @@ Acceptance criteria:
 
 ## 8. API Cost and Pricing Display
 
-**Status:** Partial
-
-Token usage and session/daily budgets exist, but provider/model confirmed or estimated cost is not yet modeled.
+**Status:** Implemented — `luna/pricing.py` list-price registry, SETTINGS usage dashboard, SYSTEM COST line, optional session/daily USD budgets. Token counts stay confirmed usage; money is always labeled estimated.
 
 Required implementation:
 
@@ -340,7 +338,7 @@ Acceptance criteria:
 ### Priority 2
 
 1. Source badges and provenance. *(HUD badges + `luna/provenance.py`)*
-2. Provider cost display.
+2. Provider cost display. *(HUD COST + `luna/pricing.py`)*
 3. Integration settings framework.
 4. Study workflows.
 

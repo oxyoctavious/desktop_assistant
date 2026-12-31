@@ -37,6 +37,8 @@ class LunaConfig:
     provider_retry_backoff: float = 0.25
     daily_token_budget: int = 0
     session_token_budget: int = 0
+    daily_cost_budget_usd: float = 0.0
+    session_cost_budget_usd: float = 0.0
     privacy_mode: str = "balanced"
     db_path: Path = BASE_DIR / "data" / "luna.db"
     safe_files_dir: Path = BASE_DIR / "data" / "notes"
@@ -89,6 +91,18 @@ class LunaConfig:
             if value <= 0:
                 return default
             return min(2.0, max(0.5, value))
+
+        def _usd_env(name: str, default: float = 0.0) -> float:
+            raw = os.getenv(name)
+            if not raw:
+                return default
+            try:
+                value = float(raw.strip())
+            except ValueError:
+                return default
+            if value < 0:
+                return default
+            return min(value, 10000.0)
 
         def _backoff_env(name: str, default: float) -> float:
             raw = os.getenv(name)
@@ -176,6 +190,8 @@ class LunaConfig:
             session_token_budget=_int_env(
                 "LUNA_SESSION_TOKEN_BUDGET", 0, minimum=0
             ),
+            daily_cost_budget_usd=_usd_env("LUNA_DAILY_COST_BUDGET_USD", 0.0),
+            session_cost_budget_usd=_usd_env("LUNA_SESSION_COST_BUDGET_USD", 0.0),
             privacy_mode=privacy_mode,
             db_path=db_path,
             safe_files_dir=safe_files_dir,

@@ -23,6 +23,8 @@ def test_hud_html_uses_orion_header_and_prompt():
     assert "BRAIN" in html
     assert "EARS" in html
     assert "VOICE" in html
+    assert "COST" in html
+    assert "settings-session-cost" in html
     assert "Press Space or tap the core" in html
     assert "--acc: #b388ff" in html
     assert "#3ee6ff" not in html

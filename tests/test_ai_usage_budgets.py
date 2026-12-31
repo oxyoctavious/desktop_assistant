@@ -90,6 +90,7 @@ def test_usage_command_reports_budget(tmp_path):
 
     assert "Session:" in response.text
     assert "daily:" in response.text
+    assert "Estimated cost" in response.text
 
 
 def test_config_reads_usage_budget_settings(tmp_path, monkeypatch):
