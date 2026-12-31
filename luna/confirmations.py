@@ -28,6 +28,8 @@ ACTION_LABELS = {
     "shutdown_system": "Shut down this PC",
     "restart_system": "Restart this PC",
     "coding_mode": "Start coding mode",
+    "write_office_document": "Write Office file",
+    "prepare_office_document": "Prepare Office write",
 }
 
 DEFAULT_TIMEOUT_SECONDS = 45.0

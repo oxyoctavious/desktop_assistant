@@ -17,6 +17,14 @@ def test_permission_policy_allows_registered_read_and_execute_tools():
     assert not app.allowed
     assert app.requires_confirmation
     assert policy.evaluate("open_application", confirmed=True).allowed
+    prepare = policy.evaluate("prepare_office_document")
+    assert prepare.allowed
+    assert prepare.level == PermissionLevel.PREPARE
+    office_write = policy.evaluate("write_office_document")
+    assert not office_write.allowed
+    assert office_write.requires_confirmation
+    assert office_write.level == PermissionLevel.EXECUTE
+    assert policy.evaluate("write_office_document", confirmed=True).allowed
 
 
 def test_permission_policy_blocks_unknown_and_restricted_tools():

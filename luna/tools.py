@@ -12,7 +12,7 @@ import urllib.request
 
 from luna.auth import AuthManager
 from luna.confirmations import ACTION_LABELS, ConfirmationError, ConfirmationGate
-from luna.office import OfficeDocumentReader
+from luna.office import OfficeDocumentReader, OfficeDocumentWriter, parse_cell_pairs
 from luna.permissions import PermissionPolicy
 from luna.provenance import sources_for_tool
 from luna.system_ops import SystemController
@@ -71,6 +71,7 @@ class ToolRegistry:
         self._web_fetch = web_fetcher
         self._clipboard_reader = clipboard_reader or self._default_clipboard_reader
         self.office_reader = OfficeDocumentReader(self.safe_files_dir)
+        self.office_writer = OfficeDocumentWriter(self.safe_files_dir)
         self.permission_policy = PermissionPolicy()
         self.confirmations = confirmations or ConfirmationGate()
         self._init_db()
@@ -293,6 +294,43 @@ class ToolRegistry:
     def read_office_document(self, filename: str) -> str:
         return self.office_reader.read(filename)
 
+    def _office_write_result(
+        self,
+        *,
+        filename: str,
+        operation: str,
+        text: str = "",
+        cells: Optional[Dict[str, Any]] = None,
+        find: str = "",
+        replace: str = "",
+        prepare_only: bool = False,
+    ) -> ToolResult:
+        arguments: Dict[str, Any] = {
+            "filename": filename,
+            "operation": operation,
+            "text": text,
+            "find": find,
+            "replace": replace,
+        }
+        if cells:
+            arguments["cells"] = cells
+        try:
+            plan = self.office_writer.prepare_from_arguments(arguments)
+        except (ValueError, FileNotFoundError, OSError) as extra:
+            return ToolResult(True, str(extra))
+        action = "prepare_office_document" if prepare_only else "write_office_document"
+        runner = (
+            (lambda: self.office_writer.describe(plan))
+            if prepare_only
+            else (lambda: self.office_writer.execute(plan))
+        )
+        return self._run_permissioned(
+            action,
+            runner,
+            arguments={"filename": plan.filename, "operation": plan.operation},
+            summary=plan.summary,
+        )
+
     def read_clipboard(self, max_chars: int = 1200) -> str:
         try:
             text = self._clipboard_reader().strip()
@@ -321,7 +359,11 @@ class ToolRegistry:
         if lower in ("list tasks", "show tasks", "my tasks", "todos", "to-do list"):
             return self._run_permissioned("list_tasks", self.list_tasks)
 
-        office = re.match(r"^(?:inspect|read) office file\s+(.+\.(?:xlsx|docx))$", text, re.IGNORECASE)
+        office = re.match(
+            r"^(?:inspect|read) office file\s+(.+\.(?:xlsx|docx|xls|doc))$",
+            text,
+            re.IGNORECASE,
+        )
         if office:
             filename = office.group(1).strip().strip('"')
             return self._run_permissioned(
@@ -329,6 +371,89 @@ class ToolRegistry:
                 lambda: self.read_office_document(filename),
                 needs_synthesis=False,
                 arguments={"filename": filename},
+            )
+
+        office_name = r"(\S+\.(?:xlsx|docx|xls|doc))"
+        prepare_office = re.match(
+            rf"^(?:prepare office (?:file|document)|prepare (?:spreadsheet|workbook|word (?:file|document)))\s+{office_name}(?:\s+(?:with\s+)?(.+))?$",
+            text,
+            re.IGNORECASE,
+        )
+        if prepare_office:
+            filename = prepare_office.group(1).strip().strip('"')
+            rest = (prepare_office.group(2) or "").strip()
+            suffix = Path(filename).suffix.lower()
+            target = (self.safe_files_dir / filename).resolve()
+            exists = False
+            try:
+                target.relative_to(self.safe_files_dir)
+                exists = target.is_file()
+            except ValueError:
+                exists = False
+            if suffix == ".xlsx":
+                operation = "edit" if exists else "create"
+            else:
+                operation = "append" if exists else "create"
+            return self._office_write_result(
+                filename=filename,
+                operation=operation,
+                text=rest,
+                cells=parse_cell_pairs(rest) or None,
+                prepare_only=True,
+            )
+
+        create_office = re.match(
+            rf"^(?:create|write) (?:office (?:file|document)|(?:spreadsheet|workbook|word (?:file|document)))\s+{office_name}(?:\s+(?:with\s+)?(.+))?$",
+            text,
+            re.IGNORECASE,
+        )
+        if create_office:
+            filename = create_office.group(1).strip().strip('"')
+            rest = (create_office.group(2) or "").strip()
+            return self._office_write_result(
+                filename=filename,
+                operation="create",
+                text=rest,
+                cells=parse_cell_pairs(rest) or None,
+            )
+
+        append_office = re.match(
+            rf"^append office (?:file|document)\s+{office_name}\s+(.+)$",
+            text,
+            re.IGNORECASE,
+        )
+        if append_office:
+            return self._office_write_result(
+                filename=append_office.group(1).strip().strip('"'),
+                operation="append",
+                text=append_office.group(2).strip(),
+            )
+
+        edit_office = re.match(
+            rf"^(?:edit office (?:file|document)|set office cells?)\s+{office_name}\s+(.+)$",
+            text,
+            re.IGNORECASE,
+        )
+        if edit_office:
+            rest = edit_office.group(2).strip()
+            return self._office_write_result(
+                filename=edit_office.group(1).strip().strip('"'),
+                operation="edit",
+                text=rest,
+                cells=parse_cell_pairs(rest) or None,
+            )
+
+        replace_office = re.match(
+            rf"^replace in office (?:file|document)\s+{office_name}\s+(.+?)\s+with\s+(.+)$",
+            text,
+            re.IGNORECASE,
+        )
+        if replace_office:
+            return self._office_write_result(
+                filename=replace_office.group(1).strip().strip('"'),
+                operation="replace",
+                find=replace_office.group(2).strip().strip('"'),
+                replace=replace_office.group(3).strip().strip('"'),
             )
 
         m_add = re.match(r"^(?:add task|add todo|remind me to)\s+(.+)$", text, re.IGNORECASE)
@@ -460,11 +585,26 @@ class ToolRegistry:
                 ]
             )
 
-        office_terms = (".xlsx", ".docx", "spreadsheet", "workbook", "word document")
-        office_actions = ("inspect", "read", "summarize", "analyze", "extract")
-        is_office_request = any(term in lower for term in office_terms) and any(
-            action in lower for action in office_actions
+        office_terms = (
+            ".xlsx",
+            ".docx",
+            ".xls",
+            ".doc",
+            "spreadsheet",
+            "workbook",
+            "word document",
+            "office file",
+            "office document",
         )
+        office_actions = ("inspect", "read", "summarize", "analyze", "extract")
+        office_write_actions = ("create", "write", "edit", "append", "replace", "prepare")
+        mentions_office = any(term in lower for term in office_terms)
+
+        def _office_action_mentioned(actions: tuple[str, ...]) -> bool:
+            return any(re.search(rf"\b{re.escape(action)}\b", lower) for action in actions)
+
+        is_office_write = mentions_office and _office_action_mentioned(office_write_actions)
+        is_office_request = mentions_office and _office_action_mentioned(office_actions)
 
         if any(w in lower for w in ("file", "document", "read ")) and not is_office_request:
             schemas.append(
@@ -496,6 +636,56 @@ class ToolRegistry:
                         },
                     },
                 }
+            )
+
+        if is_office_write:
+            schemas.extend(
+                [
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": "prepare_office_document",
+                            "description": "Validate a bounded .xlsx/.docx create or edit in the safe files folder without writing.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "filename": {"type": "string"},
+                                    "operation": {
+                                        "type": "string",
+                                        "enum": ["create", "edit", "append", "replace"],
+                                    },
+                                    "text": {"type": "string"},
+                                    "cells": {"type": "object"},
+                                    "find": {"type": "string"},
+                                    "replace": {"type": "string"},
+                                },
+                                "required": ["filename", "operation"],
+                            },
+                        },
+                    },
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": "write_office_document",
+                            "description": "Create or edit a .xlsx/.docx in the safe files folder after user confirmation. Never uses Office COM. Legacy .xls/.doc is not approved.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "filename": {"type": "string"},
+                                    "operation": {
+                                        "type": "string",
+                                        "enum": ["create", "edit", "append", "replace"],
+                                    },
+                                    "text": {"type": "string"},
+                                    "cells": {"type": "object"},
+                                    "find": {"type": "string"},
+                                    "replace": {"type": "string"},
+                                },
+                                "required": ["filename", "operation"],
+                            },
+                        },
+                    },
+                ]
             )
 
         if any(
@@ -544,6 +734,16 @@ class ToolRegistry:
         return schemas
 
     def execute_tool_call(self, name: str, arguments: Dict[str, Any]) -> ToolResult:
+        if name in {"prepare_office_document", "write_office_document"}:
+            return self._office_write_result(
+                filename=str(arguments.get("filename") or ""),
+                operation=str(arguments.get("operation") or "create"),
+                text=str(arguments.get("text") or ""),
+                cells=arguments.get("cells") if isinstance(arguments.get("cells"), dict) else None,
+                find=str(arguments.get("find") or ""),
+                replace=str(arguments.get("replace") or ""),
+                prepare_only=name == "prepare_office_document",
+            )
         actions: Dict[str, tuple[Callable[[], str], bool]] = {
             "add_task": (lambda: self.add_task(str(arguments.get("title", ""))), False),
             "list_tasks": (self.list_tasks, False),

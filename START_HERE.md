@@ -60,6 +60,8 @@ SETTINGS **Integrations** lists calendar, mail, cloud drive, external tasks, and
 
 Open **STUDY** (or say `study <topic>`) for explanations, follow-ups, quizzes, and flashcards. Topics and progress are stored in local SQLite and resume after restart. A live model is optional: without one, ORION builds a local outline from notes/facts and says a provider is needed for a fuller session. `quiz me`, `flashcards`, `study answer …`, `resume study`.
 
+Office files stay in the safe files folder. `read office file sales.xlsx` never writes. Creates and edits (`create spreadsheet sales.xlsx with A1=Month`, `create word file report.docx Hello`, `edit office file …`, `append office file …`) use **PREPARE** to preview and **EXECUTE** only after Confirm. The previous file is copied to `.orion-office-backups` first. Legacy `.xls`/`.doc` are not approved. ORION does not drive Microsoft Office COM.
+
 ## Microphone (MIC)
 
 3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — ORION does not auto-run voice as a command.
