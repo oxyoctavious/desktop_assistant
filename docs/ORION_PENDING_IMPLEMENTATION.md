@@ -12,7 +12,7 @@ Status values:
 
 ## 1. API Key Management and Rotation
 
-**Status:** Partial — vault, import, HUD KEYS drawer, and same-provider rotation landed; OS store is Windows Credential Manager with an in-memory fallback. End-to-end PC verification is still item 2.
+**Status:** Partial — vault, import, HUD SETTINGS keys section, and same-provider rotation landed; OS store is Windows Credential Manager with an in-memory fallback. End-to-end PC verification is still item 2.
 
 Current behavior requires provider API keys to be set through environment variables or the existing `.env` configuration.
 
@@ -249,9 +249,9 @@ Acceptance criteria:
 
 ## 9. Provider Settings UI
 
-**Status:** Partial
+**Status:** Partial — HUD SETTINGS sidebar, save/reset, and runtime overlay landed; end-to-end PC verification is still item 2.
 
-Privacy and budget settings exist in configuration and local commands, but there is no complete settings sidebar.
+Privacy and budget settings exist in configuration, local commands, and the HUD settings sidebar.
 
 Required implementation:
 
@@ -334,8 +334,8 @@ Acceptance criteria:
 
 ### Priority 1
 
-1. API-key import, secure storage, and key rotation. *(partial in `luna/api_keys.py` + KEYS drawer)*
-2. Provider settings sidebar.
+1. API-key import, secure storage, and key rotation. *(partial in `luna/api_keys.py` + SETTINGS keys section)*
+2. Provider settings sidebar. *(HUD SETTINGS drawer + `luna/provider_settings.py`)*
 3. End-to-end Windows runtime verification.
 4. Sensitive tool confirmation UI.
 

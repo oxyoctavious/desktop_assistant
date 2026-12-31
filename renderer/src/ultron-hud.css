@@ -232,7 +232,7 @@
 .jv-mic{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;transition:all .2s}
 .jv-mic.on{background:var(--acc);color:#001018;border-color:var(--acc);box-shadow:0 0 18px color-mix(in srgb,var(--acc) 60%,transparent)}
 .jv-scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;justify-content:flex-end;z-index:10;animation:jv-fade .2s ease-out}
-.jv-drawer{width:min(380px,100%);height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:20px 22px;background:#061118;border-left:1px solid var(--line);animation:jv-slide .25s ease-out}
+.jv-drawer{width:min(440px,100%);height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:20px 22px;background:#061118;border-left:1px solid var(--line);animation:jv-slide .25s ease-out}
 .jv-drawer-head{display:flex;justify-content:space-between;align-items:center}
 .jv-actions{width:min(520px,100%)}
 .jv-actions ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
@@ -245,7 +245,7 @@
 .jv-drawer label,.jv-drawer fieldset{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;border:0;font-size:14px;color:var(--muted)}
 .jv-drawer legend{margin-bottom:8px}
 .jv-drawer output{float:right;color:var(--text)}
-.jv-drawer select,.jv-drawer label>input:not([type]){height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:#0a1a22;color:var(--text);font-size:15px}
+.jv-drawer select,.jv-drawer label>input:not([type]),.jv-drawer input[type=number],.jv-drawer input[type=text],.jv-drawer input[type=password]{height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:#0a1a22;color:var(--text);font-size:15px}
 .jv-drawer input[type=range]{accent-color:var(--acc);height:28px}
 .jv-check{flex-direction:row!important;align-items:center;gap:12px!important;min-height:44px;color:var(--text)!important}
 .jv-check input{width:20px;height:20px;accent-color:var(--acc)}
@@ -323,4 +323,16 @@
 .jv-drawer textarea{min-height:96px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#0a1a22;color:var(--text);font:12px "Cascadia Mono",Consolas,monospace;resize:vertical}
 .jv-key-actions{display:flex;flex-wrap:wrap;gap:8px}
 .jv-key-actions .jv-reset{display:inline-flex;align-items:center;padding:0 12px}
+.jv-set-block{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;border:0}
+.jv-set-block h3,.jv-set-block legend{margin:0;font:600 11px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--acc)}
+.jv-resolved{margin:0;color:var(--text);font:12px "Cascadia Mono",Consolas,monospace}
+.jv-provider-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.jv-provider-list li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.jv-provider-list label{margin:0;flex-direction:row;align-items:center;gap:8px;color:var(--text)}
+.jv-status-chip{font:700 9px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;padding:4px 6px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+.jv-status-chip.online,.jv-status-chip.ready{color:#4ade80;border-color:color-mix(in srgb,#4ade80 45%,transparent)}
+.jv-status-chip.offline,.jv-status-chip.missing-key{color:#ff5d73;border-color:color-mix(in srgb,#ff5d73 45%,transparent)}
+.jv-usage{display:grid;grid-template-columns:90px 1fr;gap:6px 12px;margin:0}
+.jv-usage dt{margin:0;color:var(--acc);font:600 11px/1.4 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase}
+.jv-usage dd{margin:0;color:var(--text);font:12px/1.4 "Cascadia Mono",Consolas,monospace}
 #error{min-height:0;margin:0 2px 8px;color:#ff5d73;font:12px "Segoe UI",sans-serif;text-align:center}

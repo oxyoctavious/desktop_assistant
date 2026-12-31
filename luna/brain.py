@@ -19,6 +19,11 @@ from luna.ai.privacy import PrivacyPolicy
 from luna.api_keys import ApiKeyVault, keys_for_provider
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
+from luna.provider_settings import (
+    PROVIDER_IDS,
+    overlay_value,
+    disabled_providers,
+)
 
 
 COMPACT_SYSTEM_PROMPT = (
@@ -148,17 +153,110 @@ class LunaBrain:
             backoff_seconds=config.provider_retry_backoff,
         )
         self._sleep = sleep_fn
-        disabled = [
-            name
-            for name in ("ollama", "huggingface", "gemini", "openai", "nvidia", "groq")
-            if self.memory.get_app_setting(f"provider_enabled_{name}") == "0"
-        ]
         self.privacy_policy = privacy_policy or PrivacyPolicy(
-            mode=self.memory.get_app_setting("privacy_mode", config.privacy_mode) or config.privacy_mode,
-            disabled_providers=disabled,
+            mode=self.runtime_privacy_mode(),
+            disabled_providers=disabled_providers(self.memory),
         )
         self.provider_adapter = provider_adapter or OpenAICompatibleProviderAdapter(
             client_factory=self._client_factory
+        )
+        if retry_policy is None:
+            self.reload_runtime_policies(privacy=False)
+
+    def runtime_privacy_mode(self) -> str:
+        mode = (overlay_value(self.memory, "privacy_mode", self.config.privacy_mode) or "balanced").strip().lower()
+        if mode not in ("local-only", "balanced", "cloud"):
+            return "balanced"
+        return mode
+
+    def runtime_llm_provider(self) -> str:
+        pref = (overlay_value(self.memory, "llm_provider", self.config.llm_provider) or "auto").strip().lower()
+        if pref == "hf":
+            pref = "huggingface"
+        if pref == "nim":
+            pref = "nvidia"
+        return pref if pref in {"auto", *PROVIDER_IDS} else "auto"
+
+    def runtime_llm_model(self) -> str:
+        return overlay_value(self.memory, "llm_model", self.config.llm_model) or ""
+
+    def runtime_session_budget(self) -> int:
+        return self._int_overlay("session_token_budget", self.config.session_token_budget, minimum=0)
+
+    def runtime_daily_budget(self) -> int:
+        return self._int_overlay("daily_token_budget", self.config.daily_token_budget, minimum=0)
+
+    def runtime_max_attempts(self) -> int:
+        return self._int_overlay(
+            "provider_max_attempts",
+            self.config.provider_max_attempts,
+            minimum=1,
+            maximum=5,
+        )
+
+    def runtime_retry_backoff(self) -> float:
+        return self._float_overlay(
+            "provider_retry_backoff",
+            self.config.provider_retry_backoff,
+            minimum=0.0,
+            maximum=10.0,
+        )
+
+    def runtime_online_fallback(self) -> bool:
+        raw = overlay_value(self.memory, "online_fallback")
+        if raw is None:
+            return bool(self.config.online_fallback)
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+
+    def _int_overlay(
+        self,
+        key: str,
+        default: int,
+        *,
+        minimum: int = 0,
+        maximum: Optional[int] = None,
+    ) -> int:
+        raw = overlay_value(self.memory, key)
+        if raw is None:
+            return int(default)
+        try:
+            value = int(raw)
+        except ValueError:
+            return int(default)
+        if value < minimum:
+            return int(default)
+        if maximum is not None and value > maximum:
+            return int(default)
+        return value
+
+    def _float_overlay(
+        self,
+        key: str,
+        default: float,
+        *,
+        minimum: float = 0.0,
+        maximum: float = 10.0,
+    ) -> float:
+        raw = overlay_value(self.memory, key)
+        if raw is None:
+            return float(default)
+        try:
+            value = float(raw)
+        except ValueError:
+            return float(default)
+        if value < minimum or value > maximum:
+            return float(default)
+        return value
+
+    def reload_runtime_policies(self, privacy: bool = True) -> None:
+        if privacy:
+            self.privacy_policy = PrivacyPolicy(
+                mode=self.runtime_privacy_mode(),
+                disabled_providers=disabled_providers(self.memory),
+            )
+        self.retry_policy = ProviderRetryPolicy(
+            max_attempts=self.runtime_max_attempts(),
+            backoff_seconds=self.runtime_retry_backoff(),
         )
 
     def _config_key(self, provider: str) -> Optional[str]:
@@ -230,11 +328,7 @@ class LunaBrain:
         auto prefers Ollama. When prefer_online is true and Ollama is down,
         try Hugging Face, then Gemini, then OpenAI from env.
         """
-        pref = self.config.llm_provider
-        if pref == "hf":
-            pref = "huggingface"
-        if pref == "nim":
-            pref = "nvidia"
+        pref = self.runtime_llm_provider()
         privacy = self.privacy_policy.evaluate(pref)
         if pref == "auto":
             privacy = None
@@ -256,12 +350,12 @@ class LunaBrain:
         if not privacy.allowed:
             return ("none", "none", None, None)
 
-        model = self.config.llm_model or DEFAULT_MODELS.get(pref, "gpt-4o-mini")
+        model = self.runtime_llm_model() or DEFAULT_MODELS.get(pref, "gpt-4o-mini")
         model = self.model_registry.resolve(pref, model)
         if not model:
             return ("none", "none", None, None)
         if pref == "ollama":
-            if not self.config.llm_model and self._ollama_probe is is_ollama_running:
+            if not self.runtime_llm_model() and self._ollama_probe is is_ollama_running:
                 model = pick_ollama_model(
                     list_ollama_models(self.config.ollama_base_url),
                     self.config.llm_model,
@@ -299,17 +393,13 @@ class LunaBrain:
         prefer_online: bool = False,
     ) -> list[tuple[str, str, Optional[str], Optional[str]]]:
         """Return an ordered compatibility fallback chain for provider calls."""
-        pref = self.config.llm_provider
-        if pref == "hf":
-            pref = "huggingface"
-        if pref == "nim":
-            pref = "nvidia"
+        pref = self.runtime_llm_provider()
         if pref != "auto":
             return [self.resolve_provider(prefer_online=prefer_online)]
 
         candidates: list[tuple[str, str, Optional[str], Optional[str]]] = []
         if self._ollama_probe(self.config.ollama_base_url):
-            model = self.config.llm_model or DEFAULT_MODELS["ollama"]
+            model = self.runtime_llm_model() or DEFAULT_MODELS["ollama"]
             model = self.model_registry.resolve("ollama", model)
             if model:
                 candidates.append(
@@ -320,7 +410,7 @@ class LunaBrain:
             model = (
                 DEFAULT_MODELS["huggingface"]
                 if candidates
-                else (self.config.llm_model or DEFAULT_MODELS["huggingface"])
+                else (self.runtime_llm_model() or DEFAULT_MODELS["huggingface"])
             )
             model = self.model_registry.resolve("huggingface", model or "")
             if model:
@@ -460,9 +550,10 @@ class LunaBrain:
                 self.memory.add_turn(query, cached)
                 return BrainReply(text=cached, tokens_used=0, cached=True, provider="cache", model="local")
 
+        prefer_online = bool(prefer_online) and self.runtime_online_fallback()
         budget = self.memory.get_budget_status(
-            session_limit=self.config.session_token_budget,
-            daily_limit=self.config.daily_token_budget,
+            session_limit=self.runtime_session_budget(),
+            daily_limit=self.runtime_daily_budget(),
         )
         if not budget.allowed:
             return BrainReply(
@@ -582,9 +673,10 @@ class LunaBrain:
         prefer_online: bool = False,
     ) -> BrainReply:
         """Send a captured image and prompt through the active OpenAI-compatible provider."""
+        prefer_online = bool(prefer_online) and self.runtime_online_fallback()
         budget = self.memory.get_budget_status(
-            session_limit=self.config.session_token_budget,
-            daily_limit=self.config.daily_token_budget,
+            session_limit=self.runtime_session_budget(),
+            daily_limit=self.runtime_daily_budget(),
         )
         if not budget.allowed:
             return BrainReply(

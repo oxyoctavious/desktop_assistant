@@ -7,9 +7,12 @@ import re
 from pathlib import Path
 from typing import Callable, Optional
 
-from luna.ai.privacy import PrivacyPolicy
-
 from luna.api_keys import ApiKeyVault
+from luna.provider_settings import (
+    apply_provider_settings,
+    reset_provider_settings,
+    snapshot_provider_settings,
+)
 from luna.auth import AuthManager
 from luna.brain import ONLINE_SYSTEM_PROMPT, LunaBrain
 from luna.briefing import MorningDigest, greeting_for_hour, parse_briefing_at
@@ -106,6 +109,18 @@ class LunaAssistant:
             db_path=self.config.db_path,
             now_fn=self._now,
         )
+
+    def provider_settings_snapshot(self) -> dict:
+        return snapshot_provider_settings(self)
+
+    def apply_provider_settings(self, payload: dict) -> dict:
+        return apply_provider_settings(self, payload)
+
+    def reset_provider_settings(self) -> dict:
+        return reset_provider_settings(self)
+
+    def runtime_online_fallback(self) -> bool:
+        return self.brain.runtime_online_fallback()
 
     def compose_briefing(self) -> str:
         """Local-only digest: time, due reminders, tasks, PC telemetry. No mail or calendar."""
@@ -337,16 +352,8 @@ class LunaAssistant:
         if privacy_match:
             mode = privacy_match.group(1)
             self.memory.set_app_setting("privacy_mode", mode)
-            if hasattr(self.brain, "privacy_policy"):
-                disabled = [
-                    name
-                    for name in ("ollama", "huggingface", "gemini", "openai", "nvidia", "groq")
-                    if self.memory.get_app_setting(f"provider_enabled_{name}") == "0"
-                ]
-                self.brain.privacy_policy = PrivacyPolicy(
-                    mode=mode,
-                    disabled_providers=disabled,
-                )
+            if hasattr(self.brain, "reload_runtime_policies"):
+                self.brain.reload_runtime_policies()
             return AssistantResponse(f"Privacy mode set to {mode}.")
 
         provider_toggle = re.match(
@@ -364,16 +371,8 @@ class LunaAssistant:
                 f"provider_enabled_{provider}",
                 "1" if enabled else "0",
             )
-            if hasattr(self.brain, "privacy_policy"):
-                disabled = [
-                    name
-                    for name in ("ollama", "huggingface", "gemini", "openai", "nvidia", "groq")
-                    if self.memory.get_app_setting(f"provider_enabled_{name}") == "0"
-                ]
-                self.brain.privacy_policy = PrivacyPolicy(
-                    mode=self.memory.get_app_setting("privacy_mode", self.config.privacy_mode),
-                    disabled_providers=disabled,
-                )
+            if hasattr(self.brain, "reload_runtime_policies"):
+                self.brain.reload_runtime_policies()
             return AssistantResponse(
                 f"Provider {provider} {'enabled' if enabled else 'disabled'}."
             )
@@ -402,8 +401,8 @@ class LunaAssistant:
             if route.intent == "usage":
                 stats = self.memory.get_usage_summary()
                 budget = self.memory.get_budget_status(
-                    session_limit=self.config.session_token_budget,
-                    daily_limit=self.config.daily_token_budget,
+                    session_limit=self.brain.runtime_session_budget(),
+                    daily_limit=self.brain.runtime_daily_budget(),
                 )
                 return AssistantResponse(
                     f"Tokens used: {stats.total_tokens} "
@@ -447,7 +446,7 @@ class LunaAssistant:
         kb_hits = self.knowledge.search(query, top_k=1)
         if kb_hits:
             provider, _model, _key, _url = self.brain.resolve_provider(
-                prefer_online=self.config.online_fallback
+                prefer_online=self.runtime_online_fallback()
             )
             if provider == "none":
                 return AssistantResponse(f"From {kb_hits[0].filename}: {kb_hits[0].snippet}")
@@ -456,7 +455,7 @@ class LunaAssistant:
                 f"Answer using these local notes:\n{context}\n\nQuestion: {query}",
                 use_cache=False,
                 include_memory=False,
-                prefer_online=self.config.online_fallback,
+                prefer_online=self.runtime_online_fallback(),
             )
             if _llm_reply_usable(reply):
                 return AssistantResponse(text=reply.text, tokens_used=reply.tokens_used)
@@ -486,7 +485,7 @@ class LunaAssistant:
             wrapped,
             use_cache=False,
             include_memory=False,
-            prefer_online=self.config.online_fallback,
+            prefer_online=self.runtime_online_fallback(),
             system_prompt=ONLINE_SYSTEM_PROMPT,
         )
         if _llm_reply_usable(reply):

@@ -34,6 +34,20 @@ const keysSecret = document.querySelector('#keys-secret');
 const keysImportText = document.querySelector('#keys-import-text');
 const keysImport = document.querySelector('#keys-import');
 const keysFile = document.querySelector('#keys-file');
+const settingsForm = document.querySelector('#settings-form');
+const settingsProvider = document.querySelector('#settings-provider');
+const settingsModel = document.querySelector('#settings-model');
+const settingsProviders = document.querySelector('#settings-providers');
+const settingsSessionBudget = document.querySelector('#settings-session-budget');
+const settingsDailyBudget = document.querySelector('#settings-daily-budget');
+const settingsAttempts = document.querySelector('#settings-attempts');
+const settingsBackoff = document.querySelector('#settings-backoff');
+const settingsOnlineFallback = document.querySelector('#settings-online-fallback');
+const settingsResolved = document.querySelector('#settings-resolved');
+const settingsUsage = document.querySelector('#settings-usage');
+const settingsStatus = document.querySelector('#settings-status');
+const settingsReset = document.querySelector('#settings-reset');
+let settingsAck = '';
 
 window.__orbErrors = [];
 window.addEventListener('error', (event) => {
@@ -172,6 +186,93 @@ function applyKeys(event) {
   }
 }
 
+function setSettingsNote(text) {
+  if (settingsStatus) settingsStatus.textContent = text;
+}
+
+function renderProviderToggles(providers) {
+  if (!settingsProviders) return;
+  settingsProviders.replaceChildren();
+  for (const provider of providers || []) {
+    const item = document.createElement('li');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = Boolean(provider.enabled);
+    box.dataset.provider = provider.id;
+    const name = document.createElement('span');
+    name.textContent = provider.label || provider.id;
+    const chip = document.createElement('span');
+    chip.className = `jv-status-chip ${provider.status || ''}`;
+    chip.textContent = String(provider.status || 'unknown').replace('-', ' ');
+    item.append(box, name, chip);
+    settingsProviders.append(item);
+  }
+}
+
+function applySettings(event) {
+  if (settingsProvider && event.active_provider) {
+    settingsProvider.value = event.active_provider;
+  }
+  if (settingsModel) settingsModel.value = event.active_model || '';
+  if (settingsSessionBudget) settingsSessionBudget.value = String(event.session_token_budget ?? 0);
+  if (settingsDailyBudget) settingsDailyBudget.value = String(event.daily_token_budget ?? 0);
+  if (settingsAttempts) settingsAttempts.value = String(event.provider_max_attempts ?? 2);
+  if (settingsBackoff) settingsBackoff.value = String(event.provider_retry_backoff ?? 0.25);
+  if (settingsOnlineFallback) settingsOnlineFallback.checked = Boolean(event.online_fallback);
+  const radios = settingsForm ? settingsForm.querySelectorAll('input[name="privacy_mode"]') : [];
+  radios.forEach((radio) => {
+    radio.checked = radio.value === event.privacy_mode;
+  });
+  renderProviderToggles(event.providers);
+  if (settingsResolved && event.resolved) {
+    const provider = event.resolved.provider || 'none';
+    const model = event.resolved.model || 'none';
+    settingsResolved.textContent = `Resolved: ${provider} / ${model}`;
+  }
+  if (settingsUsage && event.usage) {
+    const usage = event.usage;
+    const sessionLimit = usage.session_limit || 'unlimited';
+    const dailyLimit = usage.daily_limit || 'unlimited';
+    settingsUsage.innerHTML = `
+      <dt>Tokens</dt><dd>${usage.total_tokens ?? 0}</dd>
+      <dt>Calls</dt><dd>${usage.llm_calls ?? 0}</dd>
+      <dt>Cache</dt><dd>${usage.cache_hits ?? 0}</dd>
+      <dt>Session</dt><dd>${usage.session_tokens ?? 0}/${sessionLimit}</dd>
+      <dt>Daily</dt><dd>${usage.daily_tokens ?? 0}/${dailyLimit}</dd>
+    `;
+  }
+  if (event.error) {
+    setSettingsNote(event.error);
+    setError(event.error);
+    settingsAck = '';
+  } else if (settingsAck) {
+    setSettingsNote(settingsAck);
+    settingsAck = '';
+  } else {
+    setSettingsNote('Provider, privacy, budgets, and masked API keys. Secrets stay out of this panel.');
+  }
+}
+
+function collectSettingsPayload() {
+  const providers = {};
+  settingsProviders?.querySelectorAll('input[type="checkbox"]').forEach((box) => {
+    providers[box.dataset.provider] = box.checked;
+  });
+  const privacy = settingsForm?.querySelector('input[name="privacy_mode"]:checked');
+  return {
+    type: 'settings-save',
+    active_provider: settingsProvider?.value || 'auto',
+    active_model: settingsModel?.value || '',
+    privacy_mode: privacy?.value || 'balanced',
+    session_token_budget: Number(settingsSessionBudget?.value || 0),
+    daily_token_budget: Number(settingsDailyBudget?.value || 0),
+    provider_max_attempts: Number(settingsAttempts?.value || 2),
+    provider_retry_backoff: Number(settingsBackoff?.value || 0),
+    online_fallback: Boolean(settingsOnlineFallback?.checked),
+    providers,
+  };
+}
+
 function setState(next) {
   if (!['idle', 'listening', 'thinking', 'speaking', 'alert'].includes(next)) return;
   const prev = mode;
@@ -204,6 +305,7 @@ window.addEventListener('message', (event) => {
   }
   if (data.type === 'system') applySystem(data);
   if (data.type === 'keys') applyKeys(data);
+  if (data.type === 'settings') applySettings(data);
   if (data.type === 'speech-level') {
     speechLevel = Math.min(1, Math.max(0, Number(data.level) || 0));
     speechLevelLiveUntil = performance.now() + 220;
@@ -244,6 +346,7 @@ function connectAssistantBridge() {
       }
       if (event.type === 'system') applySystem(event);
       if (event.type === 'keys') applyKeys(event);
+      if (event.type === 'settings') applySettings(event);
       if (event.type === 'speech-level') {
         speechLevel = Math.min(1, Math.max(0, Number(event.level) || 0));
         speechLevelLiveUntil = performance.now() + 220;
@@ -305,6 +408,18 @@ coreHit.addEventListener('click', startListen);
 keysOpen?.addEventListener('click', () => {
   keysScrim.hidden = false;
   sendBridge({ type: 'keys-list' });
+  sendBridge({ type: 'settings-get' });
+});
+settingsForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  settingsAck = 'Saved. Runtime routing, privacy, budgets, and retry now use these values.';
+  setSettingsNote('Saving…');
+  sendBridge(collectSettingsPayload());
+});
+settingsReset?.addEventListener('click', () => {
+  settingsAck = 'Restored environment defaults. Stored API keys were kept.';
+  setSettingsNote('Restoring defaults…');
+  sendBridge({ type: 'settings-reset' });
 });
 keysClose?.addEventListener('click', () => {
   keysScrim.hidden = true;
