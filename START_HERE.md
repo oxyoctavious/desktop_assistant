@@ -52,6 +52,8 @@ py -m pytest tests --ignore=tests/test_vision.py
 
 Open **SETTINGS** in the HUD to enable or disable providers, set the active provider/model, privacy mode, session/daily token budgets, retry/fallback, and to add, disable, delete, or import provider keys (`.env`, `PROVIDER_API_KEYS=k1,k2`, or JSON). Save applies those values at runtime; Reset restores `.env` / environment defaults without deleting stored keys. Secrets go to Windows Credential Manager; the HUD only shows a mask. Existing `OPENAI_API_KEY` / `HF_TOKEN` / `.env` values still work and are imported once if the vault is empty. Quota or auth failures rotate to the next enabled key for that provider.
 
+ORION replies carry a `sources` list. The TRANSCRIPT shows badges for local files (FILE), notes search (NOTES), web lookup (WEB), the live model (MODEL), cached answers (CACHE), and remembered facts (MEMORY). Labels are sanitized text — they cannot carry HTML or scripts.
+
 ## Microphone (MIC)
 
 3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — ORION does not auto-run voice as a command.

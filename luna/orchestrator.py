@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from luna.brain import BrainReply, LunaBrain
+from luna.provenance import merge_sources
 from luna.tools import ToolRegistry
 
 
@@ -15,6 +16,7 @@ class OrchestrationResult:
     provider: str
     used_tools: bool = False
     confirmation: Optional[dict] = None
+    sources: tuple = ()
 
 
 class AIOrchestrator:
@@ -35,12 +37,17 @@ class AIOrchestrator:
         reply = self.brain.ask(query, tools=schemas or None)
         if not reply.tool_calls:
             return OrchestrationResult(
-                reply.text, reply.tokens_used, reply.cached, reply.provider
+                reply.text,
+                reply.tokens_used,
+                reply.cached,
+                reply.provider,
+                sources=reply.sources,
             )
 
         outputs: list[str] = []
         needs_synthesis = False
         confirmation = None
+        tool_sources: list = []
         for call in reply.tool_calls[: self.max_tool_calls]:
             name = call.get("name") if isinstance(call, dict) else None
             arguments = call.get("arguments", {}) if isinstance(call, dict) else None
@@ -50,6 +57,7 @@ class AIOrchestrator:
 
             result = self.tools.execute_tool_call(name, arguments)
             outputs.append(result.text)
+            tool_sources.extend(getattr(result, "sources", ()) or ())
             needs_synthesis = needs_synthesis or result.needs_synthesis
             if result.needs_confirmation:
                 confirmation = result.confirmation
@@ -65,6 +73,7 @@ class AIOrchestrator:
         combined = "\n".join(outputs)
         token_count = reply.tokens_used
         final_text = combined
+        extra_sources = ()
         if confirmation:
             needs_synthesis = False
         if needs_synthesis and reply.provider not in ("none", "offline"):
@@ -81,6 +90,7 @@ class AIOrchestrator:
             token_count += synthesis.tokens_used
             if synthesis.provider not in ("none", "offline"):
                 final_text = synthesis.text
+                extra_sources = getattr(synthesis, "sources", ()) or ()
 
         return OrchestrationResult(
             final_text,
@@ -89,4 +99,5 @@ class AIOrchestrator:
             reply.provider,
             used_tools=True,
             confirmation=confirmation,
+            sources=merge_sources(tool_sources, extra_sources),
         )

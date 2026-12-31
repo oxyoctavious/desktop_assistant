@@ -80,6 +80,14 @@
 .jv-log-body{overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .jv-line{flex:none;margin:0;font-size:15px;line-height:1.55}
 .jv-line b{display:block;font:600 11px/1.6 "Cascadia Mono",Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.jv-badges{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0}
+.jv-badge{display:inline-block;font:600 9px/1 "Cascadia Mono",Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;padding:3px 6px;border-radius:4px;border:1px solid currentColor;white-space:nowrap}
+.jv-badge-local_file{color:#8fd4ff}
+.jv-badge-knowledge{color:#c4a5ff}
+.jv-badge-web{color:#7ee0c8}
+.jv-badge-provider{color:var(--acc)}
+.jv-badge-cache{color:#ffd27a}
+.jv-badge-memory{color:#ff9ec8}
 .jv-ultron b{color:var(--acc)}
 .jv-system{color:#ffb4a8;font-size:13px}
 .jv-hint{margin:0;color:var(--muted);font-size:14px}

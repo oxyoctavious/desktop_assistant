@@ -14,6 +14,7 @@ from luna.auth import AuthManager
 from luna.confirmations import ACTION_LABELS, ConfirmationError, ConfirmationGate
 from luna.office import OfficeDocumentReader
 from luna.permissions import PermissionPolicy
+from luna.provenance import sources_for_tool
 from luna.system_ops import SystemController
 
 
@@ -24,6 +25,7 @@ class ToolResult:
     needs_synthesis: bool = False
     needs_confirmation: bool = False
     confirmation: Optional[dict] = None
+    sources: tuple = ()
 
 
 def default_web_fetch(query: str, timeout: float = 4.0) -> str:
@@ -156,7 +158,12 @@ class ToolRegistry:
             self._record_tool_audit(action, decision.level.value, "failed")
             return ToolResult(True, f"Tool '{action}' failed: {extra}")
         self._record_tool_audit(action, decision.level.value, "completed")
-        return ToolResult(True, text, needs_synthesis=needs_synthesis)
+        return ToolResult(
+            True,
+            text,
+            needs_synthesis=needs_synthesis,
+            sources=sources_for_tool(action, arguments),
+        )
 
     def confirm_pending(
         self,
@@ -178,7 +185,11 @@ class ToolRegistry:
             self._record_tool_audit(pending.action, "execute", "failed")
             return ToolResult(True, f"Tool '{pending.action}' failed: {extra}")
         self._record_tool_audit(pending.action, "execute", "completed")
-        return ToolResult(True, text)
+        return ToolResult(
+            True,
+            text,
+            sources=sources_for_tool(pending.action, pending.arguments),
+        )
 
     def cancel_pending(
         self,
@@ -314,7 +325,10 @@ class ToolRegistry:
         if office:
             filename = office.group(1).strip().strip('"')
             return self._run_permissioned(
-                "read_office_document", lambda: self.read_office_document(filename), needs_synthesis=False
+                "read_office_document",
+                lambda: self.read_office_document(filename),
+                needs_synthesis=False,
+                arguments={"filename": filename},
             )
 
         m_add = re.match(r"^(?:add task|add todo|remind me to)\s+(.+)$", text, re.IGNORECASE)
@@ -338,12 +352,20 @@ class ToolRegistry:
         m_read_note = re.match(r"^read note\s+(.+)$", text, re.IGNORECASE)
         if m_read_note:
             title = m_read_note.group(1)
-            return self._run_permissioned("read_note", lambda: self.read_note(title))
+            return self._run_permissioned(
+                "read_note",
+                lambda: self.read_note(title),
+                arguments={"title": title},
+            )
 
         m_search = re.match(r"^(?:search web for|web search|look up)\s+(.+)$", text, re.IGNORECASE)
         if m_search:
             query = m_search.group(1)
-            return self._run_permissioned("web_lookup", lambda: self._web_fetch(query))
+            return self._run_permissioned(
+                "web_lookup",
+                lambda: self._web_fetch(query),
+                arguments={"query": query},
+            )
 
         return ToolResult(False, "")
 
