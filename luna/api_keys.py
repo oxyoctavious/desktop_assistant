@@ -60,13 +60,12 @@ class WinCredSecretBackend:
     def put(self, key_id: str, secret: str) -> None:
         import win32cred
 
-        blob = secret.encode("utf-16-le")
         win32cred.CredWrite(
             {
                 "Type": win32cred.CRED_TYPE_GENERIC,
                 "TargetName": self.target_prefix + key_id,
                 "UserName": "orion",
-                "CredentialBlob": blob,
+                "CredentialBlob": secret,
                 "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
             },
             0,
