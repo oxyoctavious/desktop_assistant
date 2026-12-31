@@ -530,12 +530,16 @@ class LunaAssistant:
                     session_limit=self.brain.runtime_session_budget(),
                     daily_limit=self.brain.runtime_daily_budget(),
                 )
+                cost = self.brain.cost_snapshot()
                 return AssistantResponse(
                     f"Tokens used: {stats.total_tokens} "
                     f"(prompt: {stats.prompt_tokens}, completion: {stats.completion_tokens}), "
                     f"LLM calls: {stats.llm_calls}, cache hits: {stats.cache_hits}. "
                     f"Session: {budget.session_tokens}/{budget.session_limit or 'unlimited'}; "
-                    f"daily: {budget.daily_tokens}/{budget.daily_limit or 'unlimited'}."
+                    f"daily: {budget.daily_tokens}/{budget.daily_limit or 'unlimited'}. "
+                    f"Estimated cost this session: {cost['session_display']}; "
+                    f"today: {cost['daily_display']}; total: {cost['total_display']}. "
+                    f"{cost['disclaimer']}"
                 )
             return AssistantResponse(route.response)
 

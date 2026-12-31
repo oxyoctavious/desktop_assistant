@@ -19,6 +19,7 @@ from luna.ai.privacy import PrivacyPolicy
 from luna.api_keys import ApiKeyVault, keys_for_provider
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
+from luna.pricing import public_cost_snapshot
 from luna.provenance import cache_source, provider_source
 from luna.provider_settings import (
     PROVIDER_IDS,
@@ -187,6 +188,60 @@ class LunaBrain:
 
     def runtime_daily_budget(self) -> int:
         return self._int_overlay("daily_token_budget", self.config.daily_token_budget, minimum=0)
+
+    def runtime_session_cost_budget(self) -> float:
+        return self._float_overlay(
+            "session_cost_budget_usd",
+            getattr(self.config, "session_cost_budget_usd", 0.0),
+            minimum=0.0,
+            maximum=10000.0,
+        )
+
+    def runtime_daily_cost_budget(self) -> float:
+        return self._float_overlay(
+            "daily_cost_budget_usd",
+            getattr(self.config, "daily_cost_budget_usd", 0.0),
+            minimum=0.0,
+            maximum=10000.0,
+        )
+
+    def cost_snapshot(self) -> dict:
+        return public_cost_snapshot(
+            self.memory,
+            session_limit_usd=self.runtime_session_cost_budget(),
+            daily_limit_usd=self.runtime_daily_cost_budget(),
+        )
+
+    def _preflight_provider_budget(self) -> Optional[BrainReply]:
+        budget = self.memory.get_budget_status(
+            session_limit=self.runtime_session_budget(),
+            daily_limit=self.runtime_daily_budget(),
+        )
+        if not budget.allowed:
+            return BrainReply(
+                text=(
+                    f"{budget.reason} "
+                    f"Session usage: {budget.session_tokens}/{budget.session_limit or 'unlimited'}; "
+                    f"daily usage: {budget.daily_tokens}/{budget.daily_limit or 'unlimited'}."
+                ),
+                provider="offline",
+                model="local-router",
+            )
+        cost = self.cost_snapshot()
+        if not cost["cost_budget_allowed"]:
+            return BrainReply(
+                text=(
+                    f"{cost['cost_budget_reason']} "
+                    f"Session estimate: {cost['session_display']}/"
+                    f"{format(cost['session_cost_limit_usd'], '.4f') if cost['session_cost_limit_usd'] else 'unlimited'}; "
+                    f"daily estimate: {cost['daily_display']}/"
+                    f"{format(cost['daily_cost_limit_usd'], '.4f') if cost['daily_cost_limit_usd'] else 'unlimited'}. "
+                    f"{cost['disclaimer']}"
+                ),
+                provider="offline",
+                model="local-router",
+            )
+        return None
 
     def runtime_max_attempts(self) -> int:
         return self._int_overlay(
@@ -560,20 +615,9 @@ class LunaBrain:
                 )
 
         prefer_online = bool(prefer_online) and self.runtime_online_fallback()
-        budget = self.memory.get_budget_status(
-            session_limit=self.runtime_session_budget(),
-            daily_limit=self.runtime_daily_budget(),
-        )
-        if not budget.allowed:
-            return BrainReply(
-                text=(
-                    f"{budget.reason} "
-                    f"Session usage: {budget.session_tokens}/{budget.session_limit or 'unlimited'}; "
-                    f"daily usage: {budget.daily_tokens}/{budget.daily_limit or 'unlimited'}."
-                ),
-                provider="offline",
-                model="local-router",
-            )
+        blocked = self._preflight_provider_budget()
+        if blocked is not None:
+            return blocked
 
         classification = self.task_classifier.classify(
             query,
@@ -685,13 +729,10 @@ class LunaBrain:
     ) -> BrainReply:
         """Send a captured image and prompt through the active OpenAI-compatible provider."""
         prefer_online = bool(prefer_online) and self.runtime_online_fallback()
-        budget = self.memory.get_budget_status(
-            session_limit=self.runtime_session_budget(),
-            daily_limit=self.runtime_daily_budget(),
-        )
-        if not budget.allowed:
+        blocked = self._preflight_provider_budget()
+        if blocked is not None:
             return BrainReply(
-                text=f"Vision unavailable: {budget.reason}",
+                text=f"Vision unavailable: {blocked.text}",
                 provider="offline",
                 model="local-router",
             )

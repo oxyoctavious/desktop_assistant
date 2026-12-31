@@ -110,6 +110,7 @@ class HudRuntime:
             session_limit=self.assistant.brain.runtime_session_budget(),
             daily_limit=self.assistant.brain.runtime_daily_budget(),
         )
+        cost = self.assistant.brain.cost_snapshot()
         if provider in ("none", "offline"):
             brain = "Local · offline"
         elif model:
@@ -129,6 +130,9 @@ class HudRuntime:
             daily_tokens=budget.daily_tokens,
             daily_limit=budget.daily_limit,
             budget_allowed=budget.allowed,
+            cost_label=cost["display"],
+            cost_kind=cost["cost_kind"],
+            cost_disclaimer=cost["disclaimer"],
         )
 
     def publish_keys(self, imported: int | None = None) -> None:

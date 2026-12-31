@@ -40,6 +40,10 @@ const settingsModel = document.querySelector('#settings-model');
 const settingsProviders = document.querySelector('#settings-providers');
 const settingsSessionBudget = document.querySelector('#settings-session-budget');
 const settingsDailyBudget = document.querySelector('#settings-daily-budget');
+const settingsSessionCost = document.querySelector('#settings-session-cost');
+const settingsDailyCost = document.querySelector('#settings-daily-cost');
+const costEl = document.querySelector('#sys-cost');
+const settingsCostNote = document.querySelector('#settings-cost-note');
 const settingsAttempts = document.querySelector('#settings-attempts');
 const settingsBackoff = document.querySelector('#settings-backoff');
 const settingsOnlineFallback = document.querySelector('#settings-online-fallback');
@@ -172,6 +176,7 @@ function applySystem(event) {
   if (event.brain && brainEl) brainEl.textContent = event.brain;
   if (event.ears && earsEl) earsEl.textContent = event.ears;
   if (event.voice && voiceEl) voiceEl.textContent = event.voice;
+  if (costEl && event.cost_label) costEl.textContent = event.cost_label;
 }
 
 function sendBridge(payload) {
@@ -256,6 +261,8 @@ function applySettings(event) {
   if (settingsModel) settingsModel.value = event.active_model || '';
   if (settingsSessionBudget) settingsSessionBudget.value = String(event.session_token_budget ?? 0);
   if (settingsDailyBudget) settingsDailyBudget.value = String(event.daily_token_budget ?? 0);
+  if (settingsSessionCost) settingsSessionCost.value = String(event.session_cost_budget_usd ?? 0);
+  if (settingsDailyCost) settingsDailyCost.value = String(event.daily_cost_budget_usd ?? 0);
   if (settingsAttempts) settingsAttempts.value = String(event.provider_max_attempts ?? 2);
   if (settingsBackoff) settingsBackoff.value = String(event.provider_retry_backoff ?? 0.25);
   if (settingsOnlineFallback) settingsOnlineFallback.checked = Boolean(event.online_fallback);
@@ -273,13 +280,30 @@ function applySettings(event) {
     const usage = event.usage;
     const sessionLimit = usage.session_limit || 'unlimited';
     const dailyLimit = usage.daily_limit || 'unlimited';
-    settingsUsage.innerHTML = `
-      <dt>Tokens</dt><dd>${usage.total_tokens ?? 0}</dd>
-      <dt>Calls</dt><dd>${usage.llm_calls ?? 0}</dd>
-      <dt>Cache</dt><dd>${usage.cache_hits ?? 0}</dd>
-      <dt>Session</dt><dd>${usage.session_tokens ?? 0}/${sessionLimit}</dd>
-      <dt>Daily</dt><dd>${usage.daily_tokens ?? 0}/${dailyLimit}</dd>
-    `;
+    const rows = [
+      ['Tokens', String(usage.total_tokens ?? 0)],
+      ['Calls', String(usage.llm_calls ?? 0)],
+      ['Cache', String(usage.cache_hits ?? 0)],
+      ['Session', `${usage.session_tokens ?? 0}/${sessionLimit}`],
+      ['Daily', `${usage.daily_tokens ?? 0}/${dailyLimit}`],
+      ['Session cost', usage.session_cost_display || 'USD 0.00 est.'],
+      ['Daily cost', usage.daily_cost_display || 'USD 0.00 est.'],
+      ['Total cost', usage.total_cost_display || 'USD 0.00 est.'],
+    ];
+    (usage.by_provider || []).forEach((item) => {
+      rows.push([item.provider || 'provider', item.display || 'USD n/a est.']);
+    });
+    settingsUsage.replaceChildren();
+    rows.forEach(([label, value]) => {
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      settingsUsage.append(dt, dd);
+    });
+    if (settingsCostNote) {
+      settingsCostNote.textContent = usage.disclaimer || 'Estimated from list prices. Not a billing confirmation.';
+    }
   }
   if (event.error) {
     setSettingsNote(event.error);
@@ -352,6 +376,8 @@ function collectSettingsPayload() {
     privacy_mode: privacy?.value || 'balanced',
     session_token_budget: Number(settingsSessionBudget?.value || 0),
     daily_token_budget: Number(settingsDailyBudget?.value || 0),
+    session_cost_budget_usd: Number(settingsSessionCost?.value || 0),
+    daily_cost_budget_usd: Number(settingsDailyCost?.value || 0),
     provider_max_attempts: Number(settingsAttempts?.value || 2),
     provider_retry_backoff: Number(settingsBackoff?.value || 0),
     online_fallback: Boolean(settingsOnlineFallback?.checked),

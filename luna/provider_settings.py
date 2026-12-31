@@ -19,6 +19,8 @@ OVERLAY_KEYS = (
     "llm_model",
     "session_token_budget",
     "daily_token_budget",
+    "session_cost_budget_usd",
+    "daily_cost_budget_usd",
     "provider_max_attempts",
     "provider_retry_backoff",
     "online_fallback",
@@ -141,6 +143,7 @@ def snapshot_provider_settings(assistant: Any) -> dict:
         session_limit=session_limit,
         daily_limit=daily_limit,
     )
+    cost = brain.cost_snapshot()
     providers = []
     for item in PROVIDER_CATALOG:
         enabled = provider_enabled(memory, item["id"])
@@ -160,6 +163,8 @@ def snapshot_provider_settings(assistant: Any) -> dict:
         "privacy_mode": brain.runtime_privacy_mode(),
         "session_token_budget": session_limit,
         "daily_token_budget": daily_limit,
+        "session_cost_budget_usd": brain.runtime_session_cost_budget(),
+        "daily_cost_budget_usd": brain.runtime_daily_cost_budget(),
         "provider_max_attempts": brain.runtime_max_attempts(),
         "provider_retry_backoff": brain.runtime_retry_backoff(),
         "online_fallback": brain.runtime_online_fallback(),
@@ -177,6 +182,20 @@ def snapshot_provider_settings(assistant: Any) -> dict:
             "daily_tokens": budget.daily_tokens,
             "daily_limit": budget.daily_limit,
             "budget_allowed": budget.allowed,
+            "currency": cost["currency"],
+            "cost_kind": cost["cost_kind"],
+            "disclaimer": cost["disclaimer"],
+            "session_estimated_usd": cost["session_estimated_usd"],
+            "daily_estimated_usd": cost["daily_estimated_usd"],
+            "total_estimated_usd": cost["total_estimated_usd"],
+            "session_cost_display": cost["session_display"],
+            "daily_cost_display": cost["daily_display"],
+            "total_cost_display": cost["total_display"],
+            "session_cost_limit_usd": cost["session_cost_limit_usd"],
+            "daily_cost_limit_usd": cost["daily_cost_limit_usd"],
+            "cost_budget_allowed": cost["cost_budget_allowed"],
+            "by_provider": cost["by_provider"],
+            "unknown_rate_calls": cost["unknown_rate_calls"],
         },
     }
     return payload
@@ -207,6 +226,18 @@ def _validated_overlay(assistant: Any, payload: Mapping[str, Any]) -> dict[str, 
         payload.get("daily_token_budget", assistant.brain.runtime_daily_budget()),
         name="Daily token budget",
         minimum=0,
+    )
+    session_cost = parse_float(
+        payload.get("session_cost_budget_usd", assistant.brain.runtime_session_cost_budget()),
+        name="Session cost budget",
+        minimum=0.0,
+        maximum=10000.0,
+    )
+    daily_cost = parse_float(
+        payload.get("daily_cost_budget_usd", assistant.brain.runtime_daily_cost_budget()),
+        name="Daily cost budget",
+        minimum=0.0,
+        maximum=10000.0,
     )
     attempts = parse_int(
         payload.get("provider_max_attempts", assistant.brain.runtime_max_attempts()),
@@ -245,6 +276,8 @@ def _validated_overlay(assistant: Any, payload: Mapping[str, Any]) -> dict[str, 
         "privacy_mode": privacy,
         "session_token_budget": str(session_budget),
         "daily_token_budget": str(daily_budget),
+        "session_cost_budget_usd": str(session_cost),
+        "daily_cost_budget_usd": str(daily_cost),
         "provider_max_attempts": str(attempts),
         "provider_retry_backoff": str(backoff),
         "online_fallback": "1" if online else "0",

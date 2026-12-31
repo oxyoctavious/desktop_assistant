@@ -54,6 +54,8 @@ Open **SETTINGS** in the HUD to enable or disable providers, set the active prov
 
 ORION replies carry a `sources` list. The TRANSCRIPT shows badges for local files (FILE), notes search (NOTES), web lookup (WEB), the live model (MODEL), cached answers (CACHE), and remembered facts (MEMORY). Labels are sanitized text — they cannot carry HTML or scripts.
 
+SYSTEM **COST** and SETTINGS **Usage** show USD estimates from the list-price table in `luna/pricing.py`. Token counts from the provider are confirmed; money is always labeled `est.` and is not a bill. Cache hits stay at USD 0.00. Optional session/daily cost budgets (0 = unlimited) block further provider calls the same way token budgets do. Update rates in `luna/pricing.py` without changing routing code.
+
 ## Microphone (MIC)
 
 3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — ORION does not auto-run voice as a command.
