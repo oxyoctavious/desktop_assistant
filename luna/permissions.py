@@ -32,6 +32,10 @@ DEFAULT_TOOL_PERMISSIONS: Mapping[str, ToolPermission] = {
     "read_note": ToolPermission(PermissionLevel.READ),
     "read_safe_file": ToolPermission(PermissionLevel.READ),
     "read_office_document": ToolPermission(PermissionLevel.READ),
+    "prepare_office_document": ToolPermission(PermissionLevel.PREPARE),
+    "write_office_document": ToolPermission(
+        PermissionLevel.EXECUTE, requires_confirmation=True
+    ),
     "read_clipboard": ToolPermission(PermissionLevel.READ),
     "web_lookup": ToolPermission(PermissionLevel.READ),
     "add_task": ToolPermission(PermissionLevel.EXECUTE),

@@ -89,7 +89,12 @@ def sources_for_tool(action: str, arguments: Optional[Mapping[str, Any]] = None)
     args = arguments or {}
     if action == "web_lookup":
         return (make_source("web", "DuckDuckGo", "web_lookup"),)
-    if action in ("read_safe_file", "read_office_document"):
+    if action in (
+        "read_safe_file",
+        "read_office_document",
+        "prepare_office_document",
+        "write_office_document",
+    ):
         name = str(args.get("filename") or "")
         return (make_source("local_file", name, action),)
     if action == "read_note":

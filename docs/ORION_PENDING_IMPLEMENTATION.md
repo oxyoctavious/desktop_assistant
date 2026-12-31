@@ -199,9 +199,7 @@ Acceptance criteria:
 
 ## 7. Office File Editing and Legacy Formats
 
-**Status:** Partial
-
-Read-only `.xlsx` and `.docx` extraction exists. It does not create or edit Office files and does not support legacy `.doc` or `.xls` formats.
+**Status:** Implemented — bounded `.xlsx`/`.docx` create and edit with PREPARE vs EXECUTE, HUD/voice confirmation, and timestamped backups. Legacy `.xls`/`.doc` stay rejected until a library and platform behavior are approved. No Office COM or shell.
 
 Required implementation:
 
@@ -344,7 +342,7 @@ Acceptance criteria:
 
 ### Priority 3
 
-1. Office writing and legacy formats.
+1. Office writing and legacy formats. *(`.xlsx`/`.docx` write + confirmation; `.xls`/`.doc` not approved)*
 2. Accessibility and UI polish.
 3. Architecture naming cleanup.
 
