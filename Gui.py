@@ -9,6 +9,7 @@ from typing import Optional
 
 from luna.voice import VoiceIO
 from luna.renderer_bridge import RendererBridge
+from luna.provenance import sanitize_source_list
 from main import AssistantResponse, LunaAssistant
 
 
@@ -510,7 +511,11 @@ class LunaGUI:
     def _finish_response(self, reply: AssistantResponse) -> AssistantResponse:
         if reply.text:
             self.output_var.set(reply.text)
-            self.renderer.publish("response", text=reply.text)
+            self.renderer.publish(
+                "response",
+                text=reply.text,
+                sources=sanitize_source_list(reply.sources),
+            )
             self.append_chat("ORION", reply.text)
             self._set_face_state("speaking")
             if self.tts_var.get():

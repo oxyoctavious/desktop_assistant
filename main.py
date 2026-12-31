@@ -22,6 +22,12 @@ from luna.config import LunaConfig
 from luna.knowledge import LocalKnowledgeBase
 from luna.memory import MemoryStore
 from luna.orchestrator import AIOrchestrator
+from luna.provenance import (
+    knowledge_sources,
+    memory_source,
+    merge_sources,
+    sanitize_source_list,
+)
 from luna.router import LocalRouter, is_hard_query, is_sensitive_query, matches_fuzzy_phrase
 from luna.system_ops import SystemController
 from luna.telemetry import SystemTelemetry
@@ -44,6 +50,7 @@ class AssistantResponse:
     tokens_used: int = 0
     cached: bool = False
     confirmation: Optional[dict] = None
+    sources: tuple = ()
 
 
 class LunaAssistant:
@@ -132,6 +139,16 @@ class LunaAssistant:
         return AssistantResponse(
             result.text,
             confirmation=getattr(result, "confirmation", None),
+            sources=tuple(sanitize_source_list(getattr(result, "sources", ()))),
+        )
+
+    @staticmethod
+    def _from_brain(reply, extra_sources=()) -> AssistantResponse:
+        return AssistantResponse(
+            text=reply.text,
+            tokens_used=reply.tokens_used,
+            cached=reply.cached,
+            sources=merge_sources(extra_sources, getattr(reply, "sources", ())),
         )
 
     def _pending_sensitive_action(
@@ -222,7 +239,10 @@ class LunaAssistant:
                 f"#{item.id} [{item.context}; source: {item.source}] {item.text}"
                 for item in records
             ]
-            return AssistantResponse("Saved memories:\n" + "\n".join(lines))
+            return AssistantResponse(
+                "Saved memories:\n" + "\n".join(lines),
+                sources=(memory_source(),),
+            )
 
         m_search_memory = re.match(r"^(?:search|find) memory for\s+(.+)$", query, re.IGNORECASE)
         if m_search_memory:
@@ -230,7 +250,10 @@ class LunaAssistant:
             if not records:
                 return AssistantResponse("No matching saved memories found in this context.")
             lines = [f"#{item.id} [{item.context}] {item.text}" for item in records]
-            return AssistantResponse("Matching memories:\n" + "\n".join(lines))
+            return AssistantResponse(
+                "Matching memories:\n" + "\n".join(lines),
+                sources=(memory_source(),),
+            )
 
         m_edit_memory = re.match(r"^edit memory\s+#?(\d+)\s*:\s*(.+)$", query, re.IGNORECASE)
         if m_edit_memory:
@@ -254,7 +277,8 @@ class LunaAssistant:
                     "Say 'remember that ...' to teach me."
                 )
             return AssistantResponse(
-                f"Remembered facts ({self.memory.current_context} + general):\n- " + "\n- ".join(facts)
+                f"Remembered facts ({self.memory.current_context} + general):\n- " + "\n- ".join(facts),
+                sources=(memory_source(),),
             )
 
         m_rem = re.match(
@@ -295,16 +319,17 @@ class LunaAssistant:
             hits = self.knowledge.search(topic, top_k=2)
             if not hits:
                 return AssistantResponse(f"No matching notes/files found for '{topic}'.")
+            notes = knowledge_sources(h.filename for h in hits)
             provider, _m, _k, _u = self.brain.resolve_provider()
             if provider == "none":
                 formatted = " ".join(f"[{h.filename}] {h.snippet}" for h in hits)
-                return AssistantResponse(formatted)
+                return AssistantResponse(formatted, sources=notes)
             context = "\n".join(f"[{h.filename}]: {h.snippet}" for h in hits)
             reply = self.brain.ask(
                 f"Answer concisely using these local notes:\n{context}\n\nQuestion: {topic}",
                 use_cache=False,
             )
-            return AssistantResponse(text=reply.text, tokens_used=reply.tokens_used)
+            return self._from_brain(reply, notes)
 
         return None
 
@@ -406,7 +431,7 @@ class LunaAssistant:
             reply = self.brain.ask(f"{action}:\n{clip}", use_cache=False)
             if reply.provider in ("none", "offline"):
                 return AssistantResponse(f"Offline clipboard preview: {clip[:240]}")
-            return AssistantResponse(text=reply.text, tokens_used=reply.tokens_used)
+            return self._from_brain(reply)
 
         return None
 
@@ -531,26 +556,37 @@ class LunaAssistant:
             return None
 
         results: list[str] = []
+        sources = []
         for part in parts:
             res = self._try_local_single(part)
             if res is None or res.tokens_used > 0:
                 return None
             if res.text:
                 results.append(res.text)
-        return AssistantResponse(" ".join(results)) if results else None
+            sources.extend(getattr(res, "sources", ()) or ())
+        if not results:
+            return None
+        return AssistantResponse(" ".join(results), sources=merge_sources(sources))
 
     def _answer_hard_query(self, query: str) -> Optional[AssistantResponse]:
         """Look up a hard question on the web, then ask an LLM without sending memory."""
         recalled = self.memory.recall_facts(query, limit=2)
         if recalled:
-            return AssistantResponse("From memory: " + "; ".join(recalled))
+            return AssistantResponse(
+                "From memory: " + "; ".join(recalled),
+                sources=(memory_source(),),
+            )
         kb_hits = self.knowledge.search(query, top_k=1)
         if kb_hits:
+            notes = knowledge_sources(h.filename for h in kb_hits)
             provider, _model, _key, _url = self.brain.resolve_provider(
                 prefer_online=self.runtime_online_fallback()
             )
             if provider == "none":
-                return AssistantResponse(f"From {kb_hits[0].filename}: {kb_hits[0].snippet}")
+                return AssistantResponse(
+                    f"From {kb_hits[0].filename}: {kb_hits[0].snippet}",
+                    sources=notes,
+                )
             context = "\n".join(f"[{h.filename}]: {h.snippet}" for h in kb_hits)
             reply = self.brain.ask(
                 f"Answer using these local notes:\n{context}\n\nQuestion: {query}",
@@ -559,8 +595,11 @@ class LunaAssistant:
                 prefer_online=self.runtime_online_fallback(),
             )
             if _llm_reply_usable(reply):
-                return AssistantResponse(text=reply.text, tokens_used=reply.tokens_used)
-            return AssistantResponse(f"From {kb_hits[0].filename}: {kb_hits[0].snippet}")
+                return self._from_brain(reply, notes)
+            return AssistantResponse(
+                f"From {kb_hits[0].filename}: {kb_hits[0].snippet}",
+                sources=notes,
+            )
 
         evidence = ""
         web_result = self.tools.execute_tool_call("web_lookup", {"query": query})
@@ -589,10 +628,11 @@ class LunaAssistant:
             prefer_online=self.runtime_online_fallback(),
             system_prompt=ONLINE_SYSTEM_PROMPT,
         )
+        web_sources = getattr(web_result, "sources", ()) if useful_web else ()
         if _llm_reply_usable(reply):
-            return AssistantResponse(text=reply.text, tokens_used=reply.tokens_used)
+            return self._from_brain(reply, web_sources)
         if useful_web:
-            return AssistantResponse(f"From the web: {evidence}")
+            return AssistantResponse(f"From the web: {evidence}", sources=web_sources)
         return AssistantResponse(
             "I looked online but did not get a usable summary, and no live model is connected. "
             "Start Ollama, or set HF_TOKEN / GEMINI_API_KEY / OPENAI_API_KEY."
@@ -665,6 +705,7 @@ class LunaAssistant:
                 text=orchestration.text,
                 tokens_used=orchestration.tokens_used,
                 confirmation=orchestration.confirmation,
+                sources=orchestration.sources,
             )
 
         reply_text = orchestration.text
@@ -674,15 +715,22 @@ class LunaAssistant:
         if orchestration.provider in ("none", "offline"):
             recalled = self.memory.recall_facts(query, limit=2)
             if recalled:
-                return AssistantResponse("From memory: " + "; ".join(recalled))
+                return AssistantResponse(
+                    "From memory: " + "; ".join(recalled),
+                    sources=(memory_source(),),
+                )
             kb_hits = self.knowledge.search(query, top_k=1)
             if kb_hits:
-                return AssistantResponse(f"From {kb_hits[0].filename}: {kb_hits[0].snippet}")
+                return AssistantResponse(
+                    f"From {kb_hits[0].filename}: {kb_hits[0].snippet}",
+                    sources=knowledge_sources(h.filename for h in kb_hits),
+                )
 
         return AssistantResponse(
             text=reply_text,
             tokens_used=total_tokens,
             cached=orchestration.cached,
+            sources=orchestration.sources,
         )
 
 

@@ -154,9 +154,7 @@ Acceptance criteria:
 
 ## 5. Source Provenance and Source Badges
 
-**Status:** Partial
-
-Existing web evidence and local file/tool output may be used by provider prompts, but the UI and answers do not consistently expose source badges.
+**Status:** Implemented — `luna/provenance.py` attaches a sanitized `sources` list on assistant replies; the HUD TRANSCRIPT renders FILE / NOTES / WEB / MODEL / CACHE / MEMORY badges.
 
 Required implementation:
 
@@ -341,7 +339,7 @@ Acceptance criteria:
 
 ### Priority 2
 
-1. Source badges and provenance.
+1. Source badges and provenance. *(HUD badges + `luna/provenance.py`)*
 2. Provider cost display.
 3. Integration settings framework.
 4. Study workflows.

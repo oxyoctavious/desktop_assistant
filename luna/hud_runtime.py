@@ -10,6 +10,7 @@ from typing import Any, Optional
 
 from luna.api_keys import ApiKeyVault
 from luna.config import LunaConfig
+from luna.provenance import sanitize_source_list
 from luna.provider_settings import ProviderSettingsError
 from luna.renderer_bridge import RendererBridge
 from luna.voice import VoiceIO, should_process_voice
@@ -75,6 +76,13 @@ class HudRuntime:
         if self.bridge is not None:
             self.bridge.publish(event_type, **data)
 
+    def _publish_response(self, reply) -> None:
+        self.publish(
+            "response",
+            text=getattr(reply, "text", "") or "",
+            sources=sanitize_source_list(getattr(reply, "sources", ())),
+        )
+
     def wait_for_event(self, event_type: str, timeout: float = 8.0) -> dict[str, Any]:
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -89,7 +97,7 @@ class HudRuntime:
 
     def _on_timer_alert(self, message: str) -> None:
         self.publish("state", state="alert", text=message)
-        self.publish("response", text=message)
+        self.publish("response", text=message, sources=[])
         self.voice.speak(
             message,
             on_done=lambda: self.publish("state", state="idle"),
@@ -150,7 +158,7 @@ class HudRuntime:
                 self.publish("confirmation", **reply.confirmation)
             if reply.text:
                 print(f"OUTPUT: {reply.text}", flush=True)
-            self.publish("response", text=reply.text)
+            self._publish_response(reply)
             if reply.confirmation:
                 self.publish("state", state="alert", text=reply.text)
                 self.publish("state", state="idle")
@@ -267,7 +275,7 @@ class HudRuntime:
         self.publish("confirmation", status="cleared")
         if reply.text:
             print(f"OUTPUT: {reply.text}", flush=True)
-            self.publish("response", text=reply.text)
+            self._publish_response(reply)
             self.publish("state", state="speaking")
             self.voice.speak(
                 reply.text,

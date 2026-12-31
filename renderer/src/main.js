@@ -108,7 +108,37 @@ function setError(message) {
   errorEl.textContent = message;
 }
 
-function appendTranscript(speaker, text) {
+const SOURCE_KINDS = new Set(['local_file', 'knowledge', 'web', 'provider', 'cache', 'memory']);
+
+function sanitizeSourceText(value) {
+  return String(value ?? '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[<>]/g, '')
+    .replace(/(javascript|data|vbscript)\s*:/gi, '')
+    .trim()
+    .slice(0, 80);
+}
+
+function appendSourceBadges(line, sources) {
+  if (!Array.isArray(sources) || !sources.length) return;
+  const row = document.createElement('span');
+  row.className = 'jv-badges';
+  sources.forEach((raw) => {
+    if (!raw || typeof raw !== 'object') return;
+    const kind = sanitizeSourceText(raw.kind).toLowerCase();
+    if (!SOURCE_KINDS.has(kind)) return;
+    const badge = document.createElement('span');
+    badge.className = `jv-badge jv-badge-${kind}`;
+    badge.textContent = sanitizeSourceText(raw.label) || kind.toUpperCase();
+    const title = sanitizeSourceText(raw.title);
+    if (title) badge.title = title;
+    row.append(badge);
+  });
+  if (row.childNodes.length) line.append(row);
+}
+
+function appendTranscript(speaker, text, sources) {
   const clean = String(text ?? '').trim();
   if (!clean || !transcriptEl) return;
   const line = document.createElement('p');
@@ -116,6 +146,7 @@ function appendTranscript(speaker, text) {
   const who = document.createElement('b');
   who.textContent = speaker === 'ORION' ? 'ORION' : speaker === 'YOU' ? 'You' : speaker;
   line.append(who, document.createTextNode(clean));
+  if (speaker === 'ORION') appendSourceBadges(line, sources);
   transcriptEl.append(line);
   transcriptEl.scrollTop = transcriptEl.scrollHeight;
 }
@@ -352,7 +383,7 @@ window.addEventListener('message', (event) => {
     if (data.state === 'speaking') speechStartedAt = performance.now();
   }
   if (data.type === 'response') {
-    appendTranscript('ORION', data.text);
+    appendTranscript('ORION', data.text, data.sources);
     if (String(data.text ?? '').trim()) {
       doneAt = performance.now();
       pushFeed('reply', data.text);
@@ -394,7 +425,7 @@ function connectAssistantBridge() {
         if (event.state === 'speaking') speechStartedAt = performance.now();
       }
       if (event.type === 'response') {
-        appendTranscript('ORION', event.text);
+        appendTranscript('ORION', event.text, event.sources);
         if (String(event.text ?? '').trim()) {
           doneAt = performance.now();
           pushFeed('reply', event.text);

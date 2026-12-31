@@ -19,6 +19,7 @@ from luna.ai.privacy import PrivacyPolicy
 from luna.api_keys import ApiKeyVault, keys_for_provider
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
+from luna.provenance import cache_source, provider_source
 from luna.provider_settings import (
     PROVIDER_IDS,
     overlay_value,
@@ -76,6 +77,7 @@ class BrainReply:
     provider: str = "none"
     model: str = "none"
     tool_calls: tuple = ()
+    sources: tuple = ()
 
 
 def _ollama_tags_url(base_url: str) -> str:
@@ -548,7 +550,14 @@ class LunaBrain:
             if cached is not None:
                 self.memory.record_usage("cache", "local", 0, 0, cached_hit=True)
                 self.memory.add_turn(query, cached)
-                return BrainReply(text=cached, tokens_used=0, cached=True, provider="cache", model="local")
+                return BrainReply(
+                    text=cached,
+                    tokens_used=0,
+                    cached=True,
+                    provider="cache",
+                    model="local",
+                    sources=(cache_source(),),
+                )
 
         prefer_online = bool(prefer_online) and self.runtime_online_fallback()
         budget = self.memory.get_budget_status(
@@ -651,6 +660,7 @@ class LunaBrain:
                 if use_cache:
                     self.memory.cache_response(query, text)
 
+            provider_badge = provider_source(provider, model)
             return BrainReply(
                 text=text or "Done.",
                 tokens_used=total_t,
@@ -658,6 +668,7 @@ class LunaBrain:
                 provider=provider,
                 model=model,
                 tool_calls=tuple(parsed_tools),
+                sources=(provider_badge,) if provider_badge else (),
             )
         except Exception as exc:
             return BrainReply(
