@@ -707,11 +707,27 @@ settingsReset?.addEventListener('click', () => {
 });
 confirmOk?.addEventListener('click', () => {
   if (!pendingConfirmation) return;
-  sendBridge({ type: 'confirmation-confirm', id: pendingConfirmation.id });
+  const confirmationId = pendingConfirmation.id;
+  confirmOk.disabled = true;
+  confirmCancel.disabled = true;
+  if (!sendBridge({ type: 'confirmation-confirm', id: confirmationId })) {
+    confirmOk.disabled = false;
+    confirmCancel.disabled = false;
+    return;
+  }
+  hideConfirmation();
 });
 confirmCancel?.addEventListener('click', () => {
   if (!pendingConfirmation) return;
-  sendBridge({ type: 'confirmation-cancel', id: pendingConfirmation.id });
+  const confirmationId = pendingConfirmation.id;
+  confirmOk.disabled = true;
+  confirmCancel.disabled = true;
+  if (!sendBridge({ type: 'confirmation-cancel', id: confirmationId })) {
+    confirmOk.disabled = false;
+    confirmCancel.disabled = false;
+    return;
+  }
+  hideConfirmation();
 });
 keysClose?.addEventListener('click', () => {
   keysScrim.hidden = true;
