@@ -30,6 +30,7 @@ from luna.provenance import (
     sanitize_source_list,
 )
 from luna.router import LocalRouter, is_hard_query, is_sensitive_query, matches_fuzzy_phrase
+from luna.study import StudyCoach, StudyStore
 from luna.system_ops import SystemController
 from luna.telemetry import SystemTelemetry
 from luna.timers import TimerManager
@@ -120,6 +121,11 @@ class LunaAssistant:
             index_path=self.config.db_path.parent / "integration_index.json",
         )
         self.integrations.load()
+        self.study = StudyCoach(
+            StudyStore(self.config.db_path, self.memory),
+            self.brain,
+            self.knowledge,
+        )
         hhmm = parse_briefing_at(self.config.briefing_at)
         self.digest = MorningDigest(
             compose=self.compose_briefing,
@@ -505,6 +511,15 @@ class LunaAssistant:
         mem_kb = self._handle_memory_and_knowledge(query, lower)
         if mem_kb is not None:
             return mem_kb
+
+        study = self.study.handle(query)
+        if study is not None:
+            return AssistantResponse(
+                study.text,
+                tokens_used=study.tokens_used,
+                cached=study.cached,
+                sources=study.sources,
+            )
 
         sensitive = self._classify_sensitive_system(query)
         if sensitive is not None:

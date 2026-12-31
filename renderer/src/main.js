@@ -26,6 +26,23 @@ const dateEl = document.querySelector('#hud-date');
 const keysScrim = document.querySelector('#keys-scrim');
 const keysList = document.querySelector('#keys-list');
 const keysOpen = document.querySelector('#keys-open');
+const studyOpen = document.querySelector('#study-open');
+const studyScrim = document.querySelector('#study-scrim');
+const studyClose = document.querySelector('#study-close');
+const studyStatus = document.querySelector('#study-status');
+const studyTopic = document.querySelector('#study-topic');
+const studyStartForm = document.querySelector('#study-start-form');
+const studyQuizBtn = document.querySelector('#study-quiz');
+const studyCardsBtn = document.querySelector('#study-cards');
+const studyTopics = document.querySelector('#study-topics');
+const studyActive = document.querySelector('#study-active');
+const studyFollowups = document.querySelector('#study-followups');
+const studyProgress = document.querySelector('#study-progress');
+const studyCurrent = document.querySelector('#study-current');
+const studyAnswerForm = document.querySelector('#study-answer-form');
+const studyAnswer = document.querySelector('#study-answer');
+const studyFlip = document.querySelector('#study-flip');
+const studyNext = document.querySelector('#study-next');
 const keysClose = document.querySelector('#keys-close');
 const keysAddForm = document.querySelector('#keys-add-form');
 const keysProvider = document.querySelector('#keys-provider');
@@ -492,6 +509,7 @@ window.addEventListener('message', (event) => {
   if (data.type === 'keys') applyKeys(data);
   if (data.type === 'settings') applySettings(data);
   if (data.type === 'confirmation') applyConfirmation(data);
+  if (data.type === 'study') applyStudy(data);
   if (data.type === 'speech-level') {
     speechLevel = Math.min(1, Math.max(0, Number(data.level) || 0));
     speechLevelLiveUntil = performance.now() + 220;
@@ -534,6 +552,7 @@ function connectAssistantBridge() {
       if (event.type === 'keys') applyKeys(event);
       if (event.type === 'settings') applySettings(event);
       if (event.type === 'confirmation') applyConfirmation(event);
+      if (event.type === 'study') applyStudy(event);
       if (event.type === 'speech-level') {
         speechLevel = Math.min(1, Math.max(0, Number(event.level) || 0));
         speechLevelLiveUntil = performance.now() + 220;
@@ -592,11 +611,89 @@ commandForm.addEventListener('submit', (event) => {
 });
 listenButton.addEventListener('click', startListen);
 coreHit.addEventListener('click', startListen);
+function applyStudy(event) {
+  if (studyTopics) {
+    studyTopics.replaceChildren();
+    (event.topics || []).forEach((item) => {
+      const row = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = item.title || 'topic';
+      btn.addEventListener('click', () => sendBridge({ type: 'study-resume', id: item.id }));
+      row.append(btn);
+      studyTopics.append(row);
+    });
+    if (!(event.topics || []).length) {
+      const empty = document.createElement('li');
+      empty.className = 'jv-hint';
+      empty.textContent = 'No saved topics yet.';
+      studyTopics.append(empty);
+    }
+  }
+  if (studyActive) {
+    if (event.active) {
+      studyActive.textContent = `${event.active.title}: ${event.active.explanation || ''}`;
+    } else {
+      studyActive.textContent = 'No topic yet. Start one above or say “study python”.';
+    }
+  }
+  if (studyFollowups) {
+    studyFollowups.replaceChildren();
+    (event.active?.followups || []).forEach((question) => {
+      const row = document.createElement('li');
+      row.textContent = question;
+      studyFollowups.append(row);
+    });
+  }
+  if (studyProgress && event.progress) {
+    studyProgress.textContent = `Quiz ${event.progress.quiz_done || 0}/${event.progress.quiz_total || 0} · Cards ${event.progress.cards_done || 0}/${event.progress.cards_total || 0}`;
+  }
+  if (studyCurrent) {
+    const current = event.current;
+    if (current?.kind === 'quiz') {
+      const options = (current.options || []).join(' / ');
+      studyCurrent.textContent = options ? `${current.prompt} (${options})` : current.prompt;
+    } else if (current?.kind === 'cards') {
+      studyCurrent.textContent = current.front || '';
+    } else {
+      studyCurrent.textContent = 'Say quiz me or flashcards, or use the buttons.';
+    }
+  }
+  if (studyStatus) {
+    studyStatus.textContent = event.needs_provider
+      ? event.provider_message || 'No live model. Local outlines still work.'
+      : 'Topics, quizzes, and flashcards stay on this PC.';
+  }
+}
+
 keysOpen?.addEventListener('click', () => {
   keysScrim.hidden = false;
   sendBridge({ type: 'keys-list' });
   sendBridge({ type: 'settings-get' });
 });
+studyOpen?.addEventListener('click', () => {
+  if (studyScrim) studyScrim.hidden = false;
+  sendBridge({ type: 'study-get' });
+});
+studyClose?.addEventListener('click', () => {
+  if (studyScrim) studyScrim.hidden = true;
+});
+studyScrim?.addEventListener('click', (event) => {
+  if (event.target === studyScrim) studyScrim.hidden = true;
+});
+studyStartForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  sendBridge({ type: 'study-start', topic: studyTopic?.value || '' });
+});
+studyQuizBtn?.addEventListener('click', () => sendBridge({ type: 'study-quiz', topic: studyTopic?.value || '' }));
+studyCardsBtn?.addEventListener('click', () => sendBridge({ type: 'study-cards', topic: studyTopic?.value || '' }));
+studyAnswerForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  sendBridge({ type: 'study-answer', text: studyAnswer?.value || '' });
+  if (studyAnswer) studyAnswer.value = '';
+});
+studyFlip?.addEventListener('click', () => sendBridge({ type: 'study-flip' }));
+studyNext?.addEventListener('click', () => sendBridge({ type: 'study-next' }));
 settingsForm?.addEventListener('submit', (event) => {
   event.preventDefault();
   settingsAck = 'Saved. Runtime routing, privacy, budgets, and retry now use these values.';
@@ -656,6 +753,10 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
+  if (event.code === 'Escape' && studyScrim && !studyScrim.hidden) {
+    studyScrim.hidden = true;
+    return;
+  }
   if (event.code === 'Escape' && keysScrim && !keysScrim.hidden) {
     keysScrim.hidden = true;
     return;
@@ -669,6 +770,7 @@ window.addEventListener('keydown', (event) => {
   const tag = (event.target && event.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || event.target === commandInput) return;
   if (keysScrim && !keysScrim.hidden) return;
+  if (studyScrim && !studyScrim.hidden) return;
   event.preventDefault();
   startListen();
 });
