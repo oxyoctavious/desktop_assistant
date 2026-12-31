@@ -5,6 +5,7 @@ from typing import Iterable, Optional
 
 
 RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
+KEY_FAILURE_STATUS_CODES = {401, 403, 429}
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,35 @@ class ProviderRetryPolicy:
                 "502",
                 "503",
                 "504",
+            )
+        )
+
+    @staticmethod
+    def is_key_failure(exc: BaseException) -> bool:
+        """True when another API key for the same provider should be tried."""
+        status = getattr(exc, "status_code", None)
+        if status is None:
+            status = getattr(exc, "status", None)
+        if status in KEY_FAILURE_STATUS_CODES:
+            return True
+        response = getattr(exc, "response", None)
+        status = getattr(response, "status_code", None)
+        if status in KEY_FAILURE_STATUS_CODES:
+            return True
+        text = str(exc).lower()
+        return any(
+            marker in text
+            for marker in (
+                "invalid api key",
+                "incorrect api key",
+                "authentication",
+                "unauthorized",
+                "quota",
+                "rate limit",
+                "429",
+                "401",
+                "403",
+                "insufficient_quota",
             )
         )
 

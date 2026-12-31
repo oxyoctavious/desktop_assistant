@@ -32,6 +32,10 @@ $env:LUNA_HUD_BROWSER='1'; py renderer_app.py
 
 Do not run `Gui.py` at the same time: only `renderer_app.py` owns port 8765.
 
+## API keys
+
+Open **KEYS** in the HUD to add, disable, delete, or import provider keys (`.env`, `PROVIDER_API_KEYS=k1,k2`, or JSON). Secrets go to Windows Credential Manager; the HUD only shows a mask. Existing `OPENAI_API_KEY` / `HF_TOKEN` / `.env` values still work and are imported once if the vault is empty. Quota or auth failures rotate to the next enabled key for that provider.
+
 ## Microphone (MIC)
 
 3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — ORION does not auto-run voice as a command.

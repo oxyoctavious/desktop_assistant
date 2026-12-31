@@ -313,4 +313,14 @@
 .jv-send{height:44px;padding:0 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--acc) 55%,transparent);background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--text);font:700 11px "Cascadia Mono",Consolas,monospace;letter-spacing:.14em;cursor:pointer}
 .jv-send:hover{filter:brightness(1.12)}
 .jv[data-link="offline"] .jv-mode{--mode:#ff5d73}
+#keys-open.jv-icon{width:auto;padding:0 10px;font:700 10px "Cascadia Mono",Consolas,monospace;letter-spacing:.14em}
+.jv-key-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.jv-key-list li{display:grid;grid-template-columns:1fr auto;gap:6px 8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.jv-key-list b{font:600 11px/1.4 "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+.jv-key-list code{grid-column:1/-1;font:12px "Cascadia Mono",Consolas,monospace;color:var(--text)}
+.jv-key-list .jv-key-ops{display:flex;gap:6px}
+.jv-key-list button{height:28px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);cursor:pointer;font:11px "Cascadia Mono",Consolas,monospace}
+.jv-drawer textarea{min-height:96px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#0a1a22;color:var(--text);font:12px "Cascadia Mono",Consolas,monospace;resize:vertical}
+.jv-key-actions{display:flex;flex-wrap:wrap;gap:8px}
+.jv-key-actions .jv-reset{display:inline-flex;align-items:center;padding:0 12px}
 #error{min-height:0;margin:0 2px 8px;color:#ff5d73;font:12px "Segoe UI",sans-serif;text-align:center}

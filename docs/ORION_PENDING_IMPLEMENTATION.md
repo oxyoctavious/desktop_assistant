@@ -12,7 +12,7 @@ Status values:
 
 ## 1. API Key Management and Rotation
 
-**Status:** Not implemented
+**Status:** Partial — vault, import, HUD KEYS drawer, and same-provider rotation landed; OS store is Windows Credential Manager with an in-memory fallback. End-to-end PC verification is still item 2.
 
 Current behavior requires provider API keys to be set through environment variables or the existing `.env` configuration.
 
@@ -334,7 +334,7 @@ Acceptance criteria:
 
 ### Priority 1
 
-1. API-key import, secure storage, and key rotation.
+1. API-key import, secure storage, and key rotation. *(partial in `luna/api_keys.py` + KEYS drawer)*
 2. Provider settings sidebar.
 3. End-to-end Windows runtime verification.
 4. Sensitive tool confirmation UI.

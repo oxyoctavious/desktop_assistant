@@ -16,6 +16,7 @@ from luna.ai.registry import ModelRegistry
 from luna.ai.routing import RouteDecision, RoutingPolicy, TaskClassifier
 from luna.ai.resilience import ProviderRetryPolicy
 from luna.ai.privacy import PrivacyPolicy
+from luna.api_keys import ApiKeyVault, keys_for_provider
 from luna.config import LunaConfig
 from luna.memory import MemoryStore
 
@@ -132,9 +133,11 @@ class LunaBrain:
         retry_policy: Optional[ProviderRetryPolicy] = None,
         sleep_fn: Callable[[float], None] = time.sleep,
         privacy_policy: Optional[PrivacyPolicy] = None,
+        key_vault: Optional[ApiKeyVault] = None,
     ) -> None:
         self.config = config
         self.memory = memory
+        self.key_vault = key_vault
         self._client_factory = client_factory or self._default_client_factory
         self._ollama_probe = ollama_probe
         self.model_registry = model_registry or ModelRegistry.default()
@@ -156,6 +159,30 @@ class LunaBrain:
         )
         self.provider_adapter = provider_adapter or OpenAICompatibleProviderAdapter(
             client_factory=self._client_factory
+        )
+
+    def _config_key(self, provider: str) -> Optional[str]:
+        if provider == "huggingface":
+            return self.config.hf_token
+        if provider == "gemini":
+            return self.config.gemini_api_key
+        if provider == "nvidia":
+            return self.config.nvidia_api_key
+        if provider == "groq":
+            return self.config.groq_api_key
+        if provider == "openai":
+            return self.config.openai_api_key
+        if provider == "ollama":
+            return "ollama"
+        return None
+
+    def _provider_keys(self, provider: str, fallback: Optional[str] = None) -> list[str]:
+        if provider == "ollama":
+            return ["ollama"]
+        return keys_for_provider(
+            self.key_vault,
+            provider,
+            fallback if fallback is not None else self._config_key(provider),
         )
 
     def resolve_provider_for_task(
@@ -216,11 +243,11 @@ class LunaBrain:
         if pref == "auto":
             if self._ollama_probe(self.config.ollama_base_url):
                 pref = "ollama"
-            elif self.config.hf_token:
+            elif self._provider_keys("huggingface"):
                 pref = "huggingface"
-            elif self.config.gemini_api_key:
+            elif self._provider_keys("gemini"):
                 pref = "gemini"
-            elif prefer_online and self.config.openai_api_key:
+            elif prefer_online and self._provider_keys("openai"):
                 pref = "openai"
             else:
                 return ("none", "none", None, None)
@@ -241,35 +268,30 @@ class LunaBrain:
                 )
             return ("ollama", model, "ollama", self.config.ollama_base_url)
         if pref == "huggingface":
-            if not self.config.hf_token:
+            keys = self._provider_keys("huggingface")
+            if not keys:
                 return ("none", "none", None, None)
-            return ("huggingface", model, self.config.hf_token, self.config.hf_base_url)
+            return ("huggingface", model, keys[0], self.config.hf_base_url)
         if pref == "gemini":
-            if not self.config.gemini_api_key:
+            keys = self._provider_keys("gemini")
+            if not keys:
                 return ("none", "none", None, None)
-            return ("gemini", model, self.config.gemini_api_key, GEMINI_OPENAI_BASE_URL)
+            return ("gemini", model, keys[0], GEMINI_OPENAI_BASE_URL)
         if pref == "nvidia":
-            if not self.config.nvidia_api_key:
+            keys = self._provider_keys("nvidia")
+            if not keys:
                 return ("none", "none", None, None)
-            return (
-                "nvidia",
-                model,
-                self.config.nvidia_api_key,
-                self.config.nvidia_base_url,
-            )
+            return ("nvidia", model, keys[0], self.config.nvidia_base_url)
         if pref == "groq":
-            if not self.config.groq_api_key:
+            keys = self._provider_keys("groq")
+            if not keys:
                 return ("none", "none", None, None)
-            return (
-                "groq",
-                model,
-                self.config.groq_api_key,
-                self.config.groq_base_url,
-            )
+            return ("groq", model, keys[0], self.config.groq_base_url)
         if pref == "openai":
-            if not self.config.openai_api_key:
+            keys = self._provider_keys("openai")
+            if not keys:
                 return ("none", "none", None, None)
-            return ("openai", model, self.config.openai_api_key, None)
+            return ("openai", model, keys[0], None)
         return ("none", "none", None, None)
 
     def fallback_candidates(
@@ -293,7 +315,8 @@ class LunaBrain:
                 candidates.append(
                     ("ollama", model, "ollama", self.config.ollama_base_url)
                 )
-        if self.config.hf_token:
+        hf_keys = self._provider_keys("huggingface")
+        if hf_keys:
             model = (
                 DEFAULT_MODELS["huggingface"]
                 if candidates
@@ -302,61 +325,38 @@ class LunaBrain:
             model = self.model_registry.resolve("huggingface", model or "")
             if model:
                 candidates.append(
-                    (
-                        "huggingface",
-                        model,
-                        self.config.hf_token,
-                        self.config.hf_base_url,
-                    )
+                    ("huggingface", model, hf_keys[0], self.config.hf_base_url)
                 )
-        if self.config.gemini_api_key:
+        gemini_keys = self._provider_keys("gemini")
+        if gemini_keys:
             model = DEFAULT_MODELS["gemini"]
             model = self.model_registry.resolve("gemini", model)
             if model:
                 candidates.append(
-                    (
-                        "gemini",
-                        model,
-                        self.config.gemini_api_key,
-                        GEMINI_OPENAI_BASE_URL,
-                    )
+                    ("gemini", model, gemini_keys[0], GEMINI_OPENAI_BASE_URL)
                 )
-        if self.config.nvidia_api_key:
+        nvidia_keys = self._provider_keys("nvidia")
+        if nvidia_keys:
             model = DEFAULT_MODELS["nvidia"]
             model = self.model_registry.resolve("nvidia", model)
             if model:
                 candidates.append(
-                    (
-                        "nvidia",
-                        model,
-                        self.config.nvidia_api_key,
-                        self.config.nvidia_base_url,
-                    )
+                    ("nvidia", model, nvidia_keys[0], self.config.nvidia_base_url)
                 )
-        if self.config.groq_api_key:
+        groq_keys = self._provider_keys("groq")
+        if groq_keys:
             model = DEFAULT_MODELS["groq"]
             model = self.model_registry.resolve("groq", model)
             if model:
                 candidates.append(
-                    (
-                        "groq",
-                        model,
-                        self.config.groq_api_key,
-                        self.config.groq_base_url,
-                    )
+                    ("groq", model, groq_keys[0], self.config.groq_base_url)
                 )
-        if prefer_online and self.config.openai_api_key:
+        openai_keys = self._provider_keys("openai")
+        if prefer_online and openai_keys:
             model = DEFAULT_MODELS["openai"]
             model = self.model_registry.resolve("openai", model)
             if model:
-                candidates.append(
-                    (
-                        "openai",
-                        model,
-                        self.config.openai_api_key,
-                        None,
-                    )
-                )
+                candidates.append(("openai", model, openai_keys[0], None))
         return candidates or [("none", "none", None, None)]
 
     def _chat_candidate(
@@ -371,30 +371,40 @@ class LunaBrain:
         tools: Optional[tuple] = None,
     ):
         last_exc: Optional[Exception] = None
-        for attempt in range(1, self.retry_policy.max_attempts + 1):
-            try:
-                return self.provider_adapter.chat(
-                    ProviderRequest(
-                        provider=provider,
-                        model=model,
-                        api_key=api_key,
-                        base_url=base_url,
-                        messages=messages,
-                        max_tokens=max_tokens,
-                        temperature=temperature,
-                        tools=tools,
+        keys = self._provider_keys(provider, api_key)
+        if not keys and api_key:
+            keys = [api_key]
+        for key_index, key in enumerate(keys):
+            rotate = False
+            for attempt in range(1, self.retry_policy.max_attempts + 1):
+                try:
+                    return self.provider_adapter.chat(
+                        ProviderRequest(
+                            provider=provider,
+                            model=model,
+                            api_key=key,
+                            base_url=base_url,
+                            messages=messages,
+                            max_tokens=max_tokens,
+                            temperature=temperature,
+                            tools=tools,
+                        )
                     )
-                )
-            except Exception as exc:
-                last_exc = exc
-                if (
-                    attempt >= self.retry_policy.max_attempts
-                    or not self.retry_policy.is_retryable(exc)
-                ):
+                except Exception as exc:
+                    last_exc = exc
+                    more_keys = key_index < len(keys) - 1
+                    if self.retry_policy.is_key_failure(exc) and more_keys:
+                        rotate = True
+                        break
+                    if attempt < self.retry_policy.max_attempts and self.retry_policy.is_retryable(exc):
+                        delay = self.retry_policy.delay_for_attempt(attempt + 1)
+                        if delay > 0:
+                            self._sleep(delay)
+                        continue
                     break
-                delay = self.retry_policy.delay_for_attempt(attempt + 1)
-                if delay > 0:
-                    self._sleep(delay)
+            if rotate:
+                continue
+            break
         if last_exc is not None:
             raise last_exc
         raise RuntimeError("Provider returned no response")

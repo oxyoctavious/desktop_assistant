@@ -20,6 +20,7 @@
           <div class="jv-sub" id="hud-sub">Neural interface</div>
         </div>
         <div class="jv-top-right">
+          <button class="jv-icon" id="keys-open" type="button" aria-label="API keys" title="API keys">KEYS</button>
           <span class="jv-mode" id="hud-link">OFFLINE</span>
           <div class="jv-clock" aria-label="Current time">
             <span id="hud-clock">--:--</span>
@@ -97,6 +98,43 @@
         <button class="jv-send" type="submit">SEND</button>
       </form>
       <div id="error" role="status" aria-live="polite"></div>
+      <div class="jv-scrim" id="keys-scrim" hidden>
+        <aside class="jv-drawer" id="keys-drawer" role="dialog" aria-labelledby="keys-title">
+          <div class="jv-drawer-head">
+            <h2 id="keys-title">API keys</h2>
+            <button class="jv-icon" id="keys-close" type="button" aria-label="Close">✕</button>
+          </div>
+          <p class="jv-hint">Stored in Windows Credential Manager. Only a mask is shown here.</p>
+          <ul class="jv-key-list" id="keys-list"></ul>
+          <form id="keys-add-form">
+            <label>Provider
+              <select id="keys-provider">
+                <option value="openai">OpenAI</option>
+                <option value="gemini">Gemini</option>
+                <option value="huggingface">Hugging Face</option>
+                <option value="nvidia">NVIDIA</option>
+                <option value="groq">Groq</option>
+              </select>
+            </label>
+            <label>Label
+              <input id="keys-label" type="text" autocomplete="off" placeholder="optional" />
+            </label>
+            <label>Secret
+              <input id="keys-secret" type="password" autocomplete="off" />
+            </label>
+            <button class="jv-send" type="submit">Add key</button>
+          </form>
+          <label>Import .env / JSON
+            <textarea id="keys-import-text" rows="5" placeholder="OPENAI_API_KEY_1=...&#10;GROQ_API_KEYS=k1,k2"></textarea>
+          </label>
+          <div class="jv-key-actions">
+            <button class="jv-reset" id="keys-import" type="button">Import pasted text</button>
+            <label class="jv-reset" for="keys-file">Import file
+              <input id="keys-file" type="file" accept=".env,.txt,.json,text/plain,application/json" hidden />
+            </label>
+          </div>
+        </aside>
+      </div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>
