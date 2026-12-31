@@ -60,7 +60,7 @@ Acceptance criteria:
 
 ## 2. End-to-End Windows Runtime Verification
 
-**Status:** Needs verification
+**Status:** Partial — automated Windows HUD E2E suite landed in `tests/test_windows_runtime_e2e.py`; live WebView2 window open/close is still a manual check.
 
 The repository contains implementations for startup, voice, TTS, and desktop launch, but the complete target-PC flow has not been fully verified.
 
@@ -336,7 +336,7 @@ Acceptance criteria:
 
 1. API-key import, secure storage, and key rotation. *(partial in `luna/api_keys.py` + SETTINGS keys section)*
 2. Provider settings sidebar. *(HUD SETTINGS drawer + `luna/provider_settings.py`)*
-3. End-to-end Windows runtime verification.
+3. End-to-end Windows runtime verification. *(HUD E2E in `tests/test_windows_runtime_e2e.py`)*
 4. Sensitive tool confirmation UI.
 
 ### Priority 2
