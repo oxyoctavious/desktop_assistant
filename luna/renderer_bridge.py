@@ -63,23 +63,28 @@ class RendererBridge:
         return self._server is not None and not self.last_error
 
     def _handle_client(self, websocket: Any) -> None:
+        from websockets.exceptions import ConnectionClosed
+
         with self._lock:
             self._clients.add(websocket)
         try:
-            for message in websocket:
-                if self.on_message is None:
-                    continue
-                try:
-                    event = json.loads(message)
-                except (json.JSONDecodeError, TypeError):
-                    continue
-                # Dispatch off the receive thread so publish() can send on this socket.
-                threading.Thread(
-                    target=self._dispatch,
-                    args=(event,),
-                    daemon=True,
-                    name="luna-bridge-dispatch",
-                ).start()
+            try:
+                for message in websocket:
+                    if self.on_message is None:
+                        continue
+                    try:
+                        event = json.loads(message)
+                    except (json.JSONDecodeError, TypeError):
+                        continue
+                    # Dispatch off the receive thread so publish() can send on this socket.
+                    threading.Thread(
+                        target=self._dispatch,
+                        args=(event,),
+                        daemon=True,
+                        name="luna-bridge-dispatch",
+                    ).start()
+            except ConnectionClosed:
+                pass
         finally:
             with self._lock:
                 self._clients.discard(websocket)
