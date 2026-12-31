@@ -7,7 +7,8 @@ import re
 from pathlib import Path
 from typing import Callable, Optional
 
-from luna.api_keys import ApiKeyVault
+from luna.api_keys import ApiKeyVault, MemorySecretBackend
+from luna.integrations import IntegrationRegistry
 from luna.computer_agent import APPLICATION_COMMANDS
 from luna.confirmations import ConfirmationGate
 from luna.provider_settings import (
@@ -72,6 +73,7 @@ class LunaAssistant:
         knowledge: Optional[LocalKnowledgeBase] = None,
         vision: Optional[VisionCapture] = None,
         key_vault: Optional[ApiKeyVault] = None,
+        integrations: Optional[IntegrationRegistry] = None,
     ) -> None:
         self.config = config or LunaConfig.from_env()
         self.auth = auth or AuthManager(
@@ -112,6 +114,12 @@ class LunaAssistant:
         self.orchestrator = AIOrchestrator(
             self.brain, self.tools, max_tool_calls=self.config.max_tool_calls
         )
+        self.integrations = integrations or IntegrationRegistry(
+            memory=self.memory,
+            secrets=MemorySecretBackend(),
+            index_path=self.config.db_path.parent / "integration_index.json",
+        )
+        self.integrations.load()
         hhmm = parse_briefing_at(self.config.briefing_at)
         self.digest = MorningDigest(
             compose=self.compose_briefing,

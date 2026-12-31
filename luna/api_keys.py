@@ -54,6 +54,9 @@ class WinCredSecretBackend:
 
     TARGET_PREFIX = "ORION:api-key:"
 
+    def __init__(self, target_prefix: str | None = None) -> None:
+        self.target_prefix = target_prefix or self.TARGET_PREFIX
+
     def put(self, key_id: str, secret: str) -> None:
         import win32cred
 
@@ -61,7 +64,7 @@ class WinCredSecretBackend:
         win32cred.CredWrite(
             {
                 "Type": win32cred.CRED_TYPE_GENERIC,
-                "TargetName": self.TARGET_PREFIX + key_id,
+                "TargetName": self.target_prefix + key_id,
                 "UserName": "orion",
                 "CredentialBlob": blob,
                 "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
@@ -74,7 +77,7 @@ class WinCredSecretBackend:
 
         try:
             cred = win32cred.CredRead(
-                self.TARGET_PREFIX + key_id, win32cred.CRED_TYPE_GENERIC, 0
+                self.target_prefix + key_id, win32cred.CRED_TYPE_GENERIC, 0
             )
         except Exception:
             return None
@@ -90,7 +93,7 @@ class WinCredSecretBackend:
         import win32cred
 
         try:
-            win32cred.CredDelete(self.TARGET_PREFIX + key_id, win32cred.CRED_TYPE_GENERIC, 0)
+            win32cred.CredDelete(self.target_prefix + key_id, win32cred.CRED_TYPE_GENERIC, 0)
         except Exception:
             pass
 

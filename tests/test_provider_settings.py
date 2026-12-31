@@ -38,6 +38,8 @@ def test_snapshot_has_providers_and_no_secrets(tmp_path):
     assert snapshot["privacy_mode"] == "balanced"
     assert "usage" in snapshot
     assert "resolved" in snapshot
+    assert "integrations" in snapshot
+    assert {item["id"] for item in snapshot["integrations"]} >= {"calendar", "mail", "cloud_drive"}
 
 
 def test_apply_disables_provider_and_blocks_selection(tmp_path):

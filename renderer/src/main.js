@@ -38,6 +38,7 @@ const settingsForm = document.querySelector('#settings-form');
 const settingsProvider = document.querySelector('#settings-provider');
 const settingsModel = document.querySelector('#settings-model');
 const settingsProviders = document.querySelector('#settings-providers');
+const settingsIntegrations = document.querySelector('#settings-integrations');
 const settingsSessionBudget = document.querySelector('#settings-session-budget');
 const settingsDailyBudget = document.querySelector('#settings-daily-budget');
 const settingsSessionCost = document.querySelector('#settings-session-cost');
@@ -254,6 +255,68 @@ function renderProviderToggles(providers) {
   }
 }
 
+function renderIntegrations(connectors) {
+  if (!settingsIntegrations) return;
+  settingsIntegrations.replaceChildren();
+  for (const item of connectors || []) {
+    const row = document.createElement('li');
+    row.dataset.integration = item.id;
+    const head = document.createElement('div');
+    head.className = 'jv-integration-head';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = Boolean(item.enabled);
+    box.dataset.enabled = '1';
+    const name = document.createElement('span');
+    name.textContent = item.label || item.id;
+    const chip = document.createElement('span');
+    chip.className = `jv-status-chip ${item.status || ''}`;
+    chip.textContent = String(item.status || 'disabled').replace(/-/g, ' ');
+    head.append(box, name, chip);
+    row.append(head);
+    ['permission', 'privacy', 'disclosure', 'reason'].forEach((field) => {
+      if (!item[field]) return;
+      const line = document.createElement('p');
+      line.textContent = item[field];
+      row.append(line);
+    });
+    const ops = document.createElement('div');
+    ops.className = 'jv-integration-ops';
+    const account = document.createElement('input');
+    account.type = 'text';
+    account.dataset.account = '1';
+    account.placeholder = 'Account label';
+    account.value = item.account_label || '';
+    ops.append(account);
+    if (item.has_credential) {
+      const mask = document.createElement('code');
+      mask.textContent = item.mask || '••••';
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.textContent = 'Clear secret';
+      clear.addEventListener('click', () => {
+        sendBridge({ type: 'integrations-secret-clear', id: item.id });
+      });
+      ops.append(mask, clear);
+    } else {
+      const secret = document.createElement('input');
+      secret.type = 'password';
+      secret.autocomplete = 'off';
+      secret.placeholder = 'Credential (stored in OS vault)';
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.textContent = 'Store secret';
+      save.addEventListener('click', () => {
+        sendBridge({ type: 'integrations-secret', id: item.id, secret: secret.value });
+        secret.value = '';
+      });
+      ops.append(secret, save);
+    }
+    row.append(ops);
+    settingsIntegrations.append(row);
+  }
+}
+
 function applySettings(event) {
   if (settingsProvider && event.active_provider) {
     settingsProvider.value = event.active_provider;
@@ -271,6 +334,7 @@ function applySettings(event) {
     radio.checked = radio.value === event.privacy_mode;
   });
   renderProviderToggles(event.providers);
+  renderIntegrations(event.integrations);
   if (settingsResolved && event.resolved) {
     const provider = event.resolved.provider || 'none';
     const model = event.resolved.model || 'none';
@@ -368,6 +432,14 @@ function collectSettingsPayload() {
   settingsProviders?.querySelectorAll('input[type="checkbox"]').forEach((box) => {
     providers[box.dataset.provider] = box.checked;
   });
+  const integrations = [];
+  settingsIntegrations?.querySelectorAll('[data-integration]').forEach((row) => {
+    integrations.push({
+      id: row.dataset.integration,
+      enabled: Boolean(row.querySelector('input[data-enabled]')?.checked),
+      account_label: row.querySelector('input[data-account]')?.value || '',
+    });
+  });
   const privacy = settingsForm?.querySelector('input[name="privacy_mode"]:checked');
   return {
     type: 'settings-save',
@@ -382,6 +454,7 @@ function collectSettingsPayload() {
     provider_retry_backoff: Number(settingsBackoff?.value || 0),
     online_fallback: Boolean(settingsOnlineFallback?.checked),
     providers,
+    integrations,
   };
 }
 

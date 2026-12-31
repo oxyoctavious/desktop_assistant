@@ -10,6 +10,7 @@ from typing import Any, Optional
 
 from luna.api_keys import ApiKeyVault
 from luna.config import LunaConfig
+from luna.integrations import IntegrationRegistry, IntegrationSettingsError
 from luna.provenance import sanitize_source_list
 from luna.provider_settings import ProviderSettingsError
 from luna.renderer_bridge import RendererBridge
@@ -39,6 +40,7 @@ class HudRuntime:
         if self.key_vault is None and assistant is None:
             self.key_vault = ApiKeyVault.system(self.config.db_path.parent / "api_key_index.json")
             self.key_vault.hydrate_from_environment(self.config)
+        created_assistant = assistant is None
         self.assistant = assistant or LunaAssistant(
             config=self.config,
             key_vault=self.key_vault,
@@ -46,6 +48,12 @@ class HudRuntime:
         )
         if self.key_vault is None:
             self.key_vault = self.assistant.key_vault
+        if created_assistant:
+            self.assistant.integrations = IntegrationRegistry.system(
+                self.assistant.memory,
+                self.config.db_path.parent / "integration_index.json",
+            )
+            self.assistant.integrations.hydrate_from_environment()
         self.bridge: Optional[RendererBridge] = None
         self.listen_lock = threading.Lock()
         self.start_continuous_listen = start_continuous_listen
@@ -254,6 +262,25 @@ class HudRuntime:
                     bool(event.get("enabled", True)),
                 )
             self.publish_keys()
+            return
+        if kind == "integrations-secret":
+            try:
+                self.assistant.integrations.set_secret(
+                    str(event.get("id") or ""),
+                    str(event.get("secret") or ""),
+                )
+            except IntegrationSettingsError as extra:
+                self.publish_settings(error=str(extra))
+                return
+            self.publish_settings()
+            return
+        if kind == "integrations-secret-clear":
+            try:
+                self.assistant.integrations.clear_secret(str(event.get("id") or ""))
+            except IntegrationSettingsError as extra:
+                self.publish_settings(error=str(extra))
+                return
+            self.publish_settings()
             return
         if kind == "keys-import":
             added = 0

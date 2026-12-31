@@ -122,7 +122,7 @@ Acceptance criteria:
 
 ## 4. Integration Settings and Service Connectors
 
-**Status:** Not implemented
+**Status:** Partial — SETTINGS Integrations framework landed (`luna/integrations.py`). Candidate connectors (calendar, mail, cloud drive, external tasks, external notes) can be enabled independently, show status/privacy/disclosure, and store credentials in the OS vault. No live service is approved yet, so `may_use()` stays false and nothing is sent.
 
 Required implementation:
 
@@ -339,7 +339,7 @@ Acceptance criteria:
 
 1. Source badges and provenance. *(HUD badges + `luna/provenance.py`)*
 2. Provider cost display. *(HUD COST + `luna/pricing.py`)*
-3. Integration settings framework.
+3. Integration settings framework. *(HUD SETTINGS + `luna/integrations.py`; no live connectors)*
 4. Study workflows.
 
 ### Priority 3

@@ -2,6 +2,8 @@
 
 from typing import Any, Mapping, Optional
 
+from luna.integrations import IntegrationSettingsError
+
 PROVIDER_CATALOG = (
     {"id": "ollama", "label": "Ollama", "kind": "local"},
     {"id": "huggingface", "label": "Hugging Face", "kind": "cloud"},
@@ -169,6 +171,7 @@ def snapshot_provider_settings(assistant: Any) -> dict:
         "provider_retry_backoff": brain.runtime_retry_backoff(),
         "online_fallback": brain.runtime_online_fallback(),
         "providers": providers,
+        "integrations": assistant.integrations.snapshot(),
         "resolved": {
             "provider": resolved_provider,
             "model": resolved_model,
@@ -298,6 +301,11 @@ def apply_provider_settings(assistant: Any, payload: Mapping[str, Any]) -> dict:
     for key, value in overlay.items():
         memory.set_app_setting(key, value)
     assistant.brain.reload_runtime_policies()
+    if "integrations" in payload:
+        try:
+            assistant.integrations.apply(payload.get("integrations"))
+        except IntegrationSettingsError as extra:
+            raise ProviderSettingsError(str(extra)) from extra
     return snapshot_provider_settings(assistant)
 
 
@@ -306,4 +314,5 @@ def reset_provider_settings(assistant: Any) -> dict:
     for key in OVERLAY_KEYS:
         memory.delete_app_setting(key)
     assistant.brain.reload_runtime_policies()
+    assistant.integrations.reset()
     return snapshot_provider_settings(assistant)

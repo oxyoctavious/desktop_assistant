@@ -56,6 +56,8 @@ ORION replies carry a `sources` list. The TRANSCRIPT shows badges for local file
 
 SYSTEM **COST** and SETTINGS **Usage** show USD estimates from the list-price table in `luna/pricing.py`. Token counts from the provider are confirmed; money is always labeled `est.` and is not a bill. Cache hits stay at USD 0.00. Optional session/daily cost budgets (0 = unlimited) block further provider calls the same way token budgets do. Update rates in `luna/pricing.py` without changing routing code.
 
+SETTINGS **Integrations** lists calendar, mail, cloud drive, external tasks, and external notes. Each has its own on/off toggle, privacy/permission summary, and optional OS-stored credential (mask only in the HUD). Exact services are not approved yet, so enabling a connector does not send data. Local tasks, notes, and files keep working when every integration is off.
+
 ## Microphone (MIC)
 
 3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — ORION does not auto-run voice as a command.
