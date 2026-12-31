@@ -208,6 +208,8 @@ class HudRuntime:
             pending = self.assistant.confirmations.current_public()
             if pending:
                 self.publish("confirmation", **pending)
+            else:
+                self.publish("confirmation", status="cleared")
             return
         if kind == "confirmation-confirm":
             self._decide_confirmation(confirm=True, event=event)

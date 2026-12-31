@@ -410,7 +410,12 @@ function hideConfirmation() {
 }
 
 function applyConfirmation(event) {
-  if (!event || event.status === 'cleared' || !event.id) {
+  if (
+    !event ||
+    event.status === 'cleared' ||
+    !event.id ||
+    !event.action
+  ) {
     hideConfirmation();
     return;
   }
