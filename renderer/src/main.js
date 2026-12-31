@@ -400,6 +400,8 @@ function applySettings(event) {
 
 function hideConfirmation() {
   pendingConfirmation = null;
+  if (confirmOk) confirmOk.disabled = false;
+  if (confirmCancel) confirmCancel.disabled = false;
   if (confirmTimer) {
     window.clearInterval(confirmTimer);
     confirmTimer = 0;
