@@ -96,7 +96,7 @@ Acceptance criteria:
 
 ## 3. Study and Learning Workflows
 
-**Status:** Not implemented
+**Status:** Implemented — `luna/study.py` SQLite topics/quiz/cards/progress, HUD STUDY drawer, and voice/text commands. Provider JSON enrichment is optional; offline local outlines still work.
 
 Required implementation:
 
@@ -340,7 +340,7 @@ Acceptance criteria:
 1. Source badges and provenance. *(HUD badges + `luna/provenance.py`)*
 2. Provider cost display. *(HUD COST + `luna/pricing.py`)*
 3. Integration settings framework. *(HUD SETTINGS + `luna/integrations.py`; no live connectors)*
-4. Study workflows.
+4. Study workflows. *(HUD STUDY + `luna/study.py`)*
 
 ### Priority 3
 

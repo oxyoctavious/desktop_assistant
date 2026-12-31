@@ -58,6 +58,8 @@ SYSTEM **COST** and SETTINGS **Usage** show USD estimates from the list-price ta
 
 SETTINGS **Integrations** lists calendar, mail, cloud drive, external tasks, and external notes. Each has its own on/off toggle, privacy/permission summary, and optional OS-stored credential (mask only in the HUD). Exact services are not approved yet, so enabling a connector does not send data. Local tasks, notes, and files keep working when every integration is off.
 
+Open **STUDY** (or say `study <topic>`) for explanations, follow-ups, quizzes, and flashcards. Topics and progress are stored in local SQLite and resume after restart. A live model is optional: without one, ORION builds a local outline from notes/facts and says a provider is needed for a fuller session. `quiz me`, `flashcards`, `study answer …`, `resume study`.
+
 ## Microphone (MIC)
 
 3D **MIC** listens, then puts a transcript in the box. **Review it, then SEND** — ORION does not auto-run voice as a command.

@@ -157,6 +157,9 @@ class HudRuntime:
             payload["error"] = error
         self.publish("settings", **payload)
 
+    def publish_study(self) -> None:
+        self.publish("study", **self.assistant.study.snapshot())
+
     def process_query(self, query: str, *, wait: bool = False, timeout: float = 12.0) -> None:
         query = query.strip()
         if not query:
@@ -171,6 +174,7 @@ class HudRuntime:
             if reply.text:
                 print(f"OUTPUT: {reply.text}", flush=True)
             self._publish_response(reply)
+            self.publish_study()
             if reply.confirmation:
                 self.publish("state", state="alert", text=reply.text)
                 self.publish("state", state="idle")
@@ -200,6 +204,7 @@ class HudRuntime:
             self.publish_system()
             self.publish_keys()
             self.publish_settings()
+            self.publish_study()
             pending = self.assistant.confirmations.current_public()
             if pending:
                 self.publish("confirmation", **pending)
@@ -281,6 +286,37 @@ class HudRuntime:
                 self.publish_settings(error=str(extra))
                 return
             self.publish_settings()
+            return
+        if kind == "study-get":
+            self.publish_study()
+            return
+        if kind == "study-start":
+            self.process_query(f"study {event.get('topic') or ''}".strip())
+            return
+        if kind == "study-quiz":
+            topic = str(event.get("topic") or "").strip()
+            self.process_query(f"quiz me on {topic}" if topic else "quiz me")
+            return
+        if kind == "study-cards":
+            topic = str(event.get("topic") or "").strip()
+            self.process_query(f"flashcards for {topic}" if topic else "flashcards")
+            return
+        if kind == "study-answer":
+            self.process_query(f"study answer {event.get('text') or ''}".strip())
+            return
+        if kind == "study-next":
+            self.process_query("study next")
+            return
+        if kind == "study-flip":
+            self.process_query("study flip")
+            return
+        if kind == "study-resume":
+            topic_id = event.get("id")
+            try:
+                self.assistant.study.store.set_active(int(topic_id))
+            except (TypeError, ValueError):
+                pass
+            self.process_query("resume study")
             return
         if kind == "keys-import":
             added = 0
